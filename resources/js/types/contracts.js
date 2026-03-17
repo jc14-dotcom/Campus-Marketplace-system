@@ -1,0 +1,36 @@
+export const normalizeProduct = (product = {}) => ({
+    id: Number(product.id || 0),
+    name: String(product.name || ''),
+    price: Number(product.price || 0),
+    rating: Number(product.rating || 0),
+    category: String(product.category || 'All'),
+    image: String(product.image || ''),
+    url: String(product.url || '#'),
+    description: String(product.description || ''),
+});
+
+export const normalizeSeller = (seller = {}) => ({
+    id: Number(seller.id || 0),
+    name: String(seller.name || 'Seller'),
+    role: String(seller.role || 'Seller'),
+    avatar: String(seller.avatar || '/images/avatar-default.svg'),
+});
+
+export const normalizeMessage = (message = {}) => ({
+    id: Number(message.id || Date.now()),
+    senderId: Number(message.senderId || 0),
+    senderName: String(message.senderName || 'User'),
+    text: String(message.text || ''),
+    status: String(message.status || 'Delivered'),
+    createdAt: String(message.createdAt || new Date().toISOString()),
+    avatar: String(message.avatar || '/images/avatar-default.svg'),
+});
+
+export const normalizeConversation = (conversation = {}) => ({
+    id: Number(conversation.id || 0),
+    title: String(conversation.title || 'Conversation'),
+    lastMessage: String(conversation.lastMessage || ''),
+    messages: Array.isArray(conversation.messages)
+        ? conversation.messages.map((message) => normalizeMessage(message))
+        : [],
+});

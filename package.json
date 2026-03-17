@@ -1,0 +1,30 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite"
+    },
+    "devDependencies": {
+        "@inertiajs/vue3": "^2.0.0",
+        "@tailwindcss/forms": "file:offline-packages/tailwindcss-forms-0.5.11.tgz",
+        "@tailwindcss/vite": "file:offline-packages/tailwindcss-vite-4.2.1.tgz",
+        "@vitejs/plugin-vue": "^6.0.0",
+        "autoprefixer": "^10.4.12",
+        "axios": "^1.11.0",
+        "concurrently": "^9.0.1",
+        "laravel-vite-plugin": "^2.0.0",
+        "postcss": "^8.4.31",
+        "tailwindcss": "file:offline-packages/tailwindcss-3.4.19.tgz",
+        "vite": "^7.0.7",
+        "vue": "^3.4.0"
+    },
+    "dependencies": {
+        "@fontsource/plus-jakarta-sans": "^5.2.8",
+        "@fontsource/space-grotesk": "^5.2.10",
+        "flowbite": "^4.0.1",
+        "laravel-echo": "^2.3.1",
+        "pusher-js": "^8.4.0"
+    }
+}
