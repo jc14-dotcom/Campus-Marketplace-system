@@ -38,16 +38,21 @@ watch(() => props.product, (nextProduct) => {
 }, { deep: true });
 
 const onFollow = (payload) => {
-	router.post('/chat/messages', {
-		conversationId: payload.id,
-		text: `You followed ${payload.name}.`,
+	window.dispatchEvent(new CustomEvent('app:toast', {
+		detail: {
+			type: 'info',
+			message: `You followed ${payload.name}.`,
+			timeout: 2800,
+		},
+	}));
+};
+
+const onMessage = () => {
+	router.post(route('chat.conversations.store'), {
+		product_id: product.value.id,
 	}, {
 		preserveScroll: true,
 	});
-};
-
-const onMessage = (payload) => {
-	router.visit('/chat');
 };
 
 const onDelete = () => {
@@ -153,7 +158,7 @@ const toggleSaved = () => {
 					<div v-if="props.canEdit" class="glass-panel rounded-xl p-4 text-sm text-slate-600 dark:text-slate-300">
 						This is your own listing. Buyer actions are hidden for a cleaner management view.
 					</div>
-					<ChatSellerButton v-else label="Start chat with seller" @chat="onMessage(seller)" />
+					<ChatSellerButton v-else label="Start chat with seller" @chat="onMessage" />
 				</div>
 			</div>
 		</section>

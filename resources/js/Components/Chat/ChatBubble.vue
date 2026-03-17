@@ -17,7 +17,29 @@
                 class="rounded-2xl px-4 py-3 text-sm shadow-sm"
                 :class="isMine ? 'bg-emerald-600 text-white rounded-br-sm' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-bl-sm'"
             >
-                {{ message.text }}
+                <p v-if="message.text">{{ message.text }}</p>
+
+                <div v-if="message.attachments?.length" class="mt-2 space-y-2">
+                    <div v-for="attachment in message.attachments" :key="attachment.id" class="rounded-lg border px-2.5 py-2" :class="isMine ? 'border-emerald-300/40 bg-emerald-500/10' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50'">
+                        <img
+                            v-if="attachment.isImage"
+                            :src="attachment.url"
+                            :alt="attachment.name"
+                            class="max-h-52 w-full rounded-md object-cover"
+                            loading="lazy"
+                        >
+                        <a
+                            v-else
+                            :href="attachment.url"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="inline-flex items-center gap-2 text-xs font-medium underline"
+                        >
+                            <span>{{ attachment.name }}</span>
+                            <span class="opacity-70">{{ attachment.sizeKb }} KB</span>
+                        </a>
+                    </div>
+                </div>
             </div>
 
             <p class="mt-1 text-xs text-slate-400 dark:text-slate-500" :class="isMine ? 'text-right' : 'text-left'">{{ message.status || 'Delivered' }}</p>

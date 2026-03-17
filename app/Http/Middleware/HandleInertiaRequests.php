@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Message;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -29,12 +30,29 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+
+        $unreadMessagesCount = 0;
+        if ($user) {
+            $userId = (int) $user->id;
+
+            $unreadMessagesCount = Message::query()
+                ->where('is_read', false)
+                ->where('sender_id', '!=', $userId)
+                ->whereHas('conversation', function ($query) use ($userId) {
+                    $query->where('buyer_id', $userId)
+                        ->orWhere('seller_id', $userId);
+                })
+                ->count();
+        }
+
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user,
             ],
-            'savedCount' => $request->user() ? $request->user()->wishlists()->count() : 0,
+            'savedCount' => $user ? $user->wishlists()->count() : 0,
+            'unreadMessagesCount' => $unreadMessagesCount,
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

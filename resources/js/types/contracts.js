@@ -27,12 +27,26 @@ export const normalizeMessage = (message = {}) => ({
     status: String(message.status || 'Delivered'),
     createdAt: String(message.createdAt || new Date().toISOString()),
     avatar: String(message.avatar || '/images/avatar-default.svg'),
+    attachments: Array.isArray(message.attachments)
+        ? message.attachments.map((attachment) => ({
+            id: Number(attachment.id || Date.now()),
+            name: String(attachment.name || 'Attachment'),
+            url: String(attachment.url || '#'),
+            mimeType: String(attachment.mimeType || 'application/octet-stream'),
+            sizeKb: Number(attachment.sizeKb || 0),
+            isImage: Boolean(attachment.isImage || false),
+        }))
+        : [],
 });
 
 export const normalizeConversation = (conversation = {}) => ({
     id: Number(conversation.id || 0),
     title: String(conversation.title || 'Conversation'),
+    subtitle: String(conversation.subtitle || ''),
     lastMessage: String(conversation.lastMessage || ''),
+    lastMessageAt: String(conversation.lastMessageAt || ''),
+    unreadCount: Number(conversation.unreadCount || 0),
+    avatar: String(conversation.avatar || '/images/avatar-default.svg'),
     messages: Array.isArray(conversation.messages)
         ? conversation.messages.map((message) => normalizeMessage(message))
         : [],

@@ -31,6 +31,9 @@ Route::middleware('auth')->group(function () {
     Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
     Route::get('/product/{product}', [ProductController::class, 'show'])->name('product.show');
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
+    Route::post('/chat/conversations', [ChatController::class, 'storeConversation'])->name('chat.conversations.store');
+    Route::post('/chat/conversations/{conversation}/read', [ChatController::class, 'markConversationRead'])->name('chat.conversations.read');
+    Route::delete('/chat/conversations/{conversation}', [ChatController::class, 'destroyConversation'])->name('chat.conversations.destroy');
 
     Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send');
 

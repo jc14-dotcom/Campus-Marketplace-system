@@ -39,6 +39,7 @@ const navItems = computed(() => [
 ]);
 
 const savedCount = computed(() => Number(page.props.savedCount ?? 0));
+const unreadMessagesCount = computed(() => Number(page.props.unreadMessagesCount ?? 0));
 const pageComponent = computed(() => String(page.component || ''));
 const isMarketplaceLikeSkeleton = computed(() => (
     pageComponent.value === 'Marketplace'
@@ -112,7 +113,7 @@ onBeforeUnmount(() => {
 <template>
     <div>
         <div class="min-h-screen bg-gray-100 dark:bg-slate-950">
-            <Navbar :nav-items="navItems" :saved-count="savedCount" />
+            <Navbar :nav-items="navItems" :saved-count="savedCount" :unread-messages-count="unreadMessagesCount" />
             <ToastNotifications />
 
             <!-- Page Heading -->
@@ -176,7 +177,7 @@ onBeforeUnmount(() => {
                 <slot v-else />
             </main>
 
-            <MobileBottomNav />
+            <MobileBottomNav :unread-messages-count="unreadMessagesCount" />
         </div>
     </div>
 </template>

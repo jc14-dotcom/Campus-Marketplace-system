@@ -40,6 +40,18 @@
                     </button>
 
                     <Link
+                        :href="route('chat.index')"
+                        class="hidden sm:inline-flex items-center rounded-xl justify-center px-3 py-2.5 hover:bg-slate-100 text-sm font-medium leading-none text-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                        <span class="sr-only">Messages</span>
+                        <svg class="w-5 h-5 lg:me-1" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h8m-8 4h5m7-2c0 3.866-3.582 7-8 7a8.841 8.841 0 0 1-4.083-.98L4 19l1.395-3.72C4.512 14.042 4 12.574 4 11c0-3.866 3.582-7 8-7s8 3.134 8 7Z"/>
+                        </svg>
+                        <span class="hidden sm:flex">Messages</span>
+                        <span v-if="props.unreadMessagesCount > 0" class="ms-2 rounded-full bg-rose-500 px-2 py-0.5 text-xs font-semibold text-white">{{ unreadBadgeLabel }}</span>
+                    </Link>
+
+                    <Link
                         :href="route('saved-items.index')"
                         class="hidden sm:inline-flex items-center rounded-xl justify-center px-3 py-2.5 hover:bg-slate-100 text-sm font-medium leading-none text-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
@@ -92,8 +104,11 @@
                 </ul>
 
                 <div class="mt-3 grid grid-cols-2 gap-2">
+                    <Link :href="route('chat.index')" class="rounded-xl bg-rose-600 px-3 py-2.5 text-center text-sm font-semibold text-white" @click="isMobileMenuOpen = false">
+                        Messages<span v-if="props.unreadMessagesCount > 0"> ({{ unreadBadgeLabel }})</span>
+                    </Link>
                     <Link :href="route('saved-items.index')" class="rounded-xl bg-emerald-600 px-3 py-2.5 text-center text-sm font-semibold text-white" @click="isMobileMenuOpen = false">Saved ({{ savedCount }})</Link>
-                    <Link :href="route('profile.edit')" class="rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" @click="isMobileMenuOpen = false">Profile</Link>
+                    <Link :href="route('profile.edit')" class="col-span-2 rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" @click="isMobileMenuOpen = false">Profile</Link>
                 </div>
 
                 <button
@@ -114,7 +129,7 @@ import ProfileDropdown from '@/Components/User/ProfileDropdown.vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref } from 'vue';
 
-defineProps({
+const props = defineProps({
     brandName: {
         type: String,
         default: 'Marketplace',
@@ -139,12 +154,17 @@ defineProps({
         type: Number,
         default: 0,
     },
+    unreadMessagesCount: {
+        type: Number,
+        default: 0,
+    },
 });
 
 const isMobileMenuOpen = ref(false);
 const isDark = ref(false);
 const page = usePage();
 const user = computed(() => page.props.auth?.user ?? {});
+const unreadBadgeLabel = computed(() => (props.unreadMessagesCount > 99 ? '99+' : String(props.unreadMessagesCount)));
 
 const signOut = () => {
     isMobileMenuOpen.value = false;
