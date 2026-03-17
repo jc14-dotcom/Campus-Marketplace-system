@@ -3,7 +3,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import UiModal from '@/Components/UI/Modal.vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ChatWindow from '@/Components/Chat/ChatWindow.vue';
 import { normalizeConversation, normalizeMessage } from '@/types/contracts';
 
@@ -32,9 +32,16 @@ const confirmingDeleteConversationId = ref(null);
 const subscribedConversationIds = ref([]);
 const activeConversationId = ref(props.initialConversationId ? Number(props.initialConversationId) : (localConversations.value[0]?.id || null));
 const typingByConversation = ref({});
+const onlineByConversation = ref({});
+const onlineUserIds = ref([]);
+const hasPresenceSnapshot = ref(false);
+const PRESENCE_OFFLINE_GRACE_MS = 60000;
+const pendingOfflineTimers = new Map();
+let initialPresenceSettleTimer = null;
 const typingTimers = new Map();
 const page = usePage();
 const currentUserName = computed(() => String(page.props.auth?.user?.name || 'User'));
+let optimisticMessageId = -1;
 
 watch(() => props.conversations, (nextConversations) => {
 	localConversations.value = nextConversations.map((item) => normalizeConversation(item));
@@ -47,7 +54,102 @@ watch(() => props.conversations, (nextConversations) => {
 	if (!activeConversationId.value || !localConversations.value.some((item) => item.id === activeConversationId.value)) {
 		activeConversationId.value = localConversations.value[0].id;
 	}
+
+	if (hasPresenceSnapshot.value) {
+		syncOnlineByConversation();
+	}
 }, { deep: true });
+
+const syncOnlineByConversation = () => {
+	if (!hasPresenceSnapshot.value) {
+		return;
+	}
+
+	reconcilePresenceState(new Set(onlineUserIds.value.map((id) => Number(id))), true);
+};
+
+const clearPendingOfflineTimer = (conversationId) => {
+	const key = String(conversationId);
+	if (!pendingOfflineTimers.has(key)) {
+		return;
+	}
+
+	clearTimeout(pendingOfflineTimers.get(key));
+	pendingOfflineTimers.delete(key);
+};
+
+const reconcilePresenceState = (onlineSet, forceOfflineNow = false) => {
+	const nextState = { ...onlineByConversation.value };
+
+	for (const conversation of localConversations.value) {
+		const conversationKey = String(conversation.id);
+		const partnerId = Number(conversation.partnerId || 0);
+		if (partnerId <= 0) {
+			continue;
+		}
+
+		if (onlineSet.has(partnerId)) {
+			clearPendingOfflineTimer(conversationKey);
+			nextState[conversationKey] = true;
+			continue;
+		}
+
+		if (forceOfflineNow) {
+			clearPendingOfflineTimer(conversationKey);
+			nextState[conversationKey] = false;
+			continue;
+		}
+
+		if (nextState[conversationKey] === true) {
+			if (!pendingOfflineTimers.has(conversationKey)) {
+				const timer = setTimeout(() => {
+					onlineByConversation.value = {
+						...onlineByConversation.value,
+						[conversationKey]: false,
+					};
+					pendingOfflineTimers.delete(conversationKey);
+				}, PRESENCE_OFFLINE_GRACE_MS);
+
+				pendingOfflineTimers.set(conversationKey, timer);
+			}
+		} else if (!(conversationKey in nextState)) {
+			nextState[conversationKey] = false;
+		}
+	}
+
+	onlineByConversation.value = nextState;
+};
+
+const handlePresenceUsers = (event) => {
+	const nextIds = Array.isArray(event?.detail?.userIds)
+		? event.detail.userIds.map((id) => Number(id)).filter((id) => id > 0)
+		: [];
+
+	if (initialPresenceSettleTimer) {
+		clearTimeout(initialPresenceSettleTimer);
+		initialPresenceSettleTimer = null;
+	}
+
+	if (!hasPresenceSnapshot.value) {
+		hasPresenceSnapshot.value = true;
+		onlineUserIds.value = nextIds;
+
+		// On first snapshot (especially after reload), render only confirmed-online users.
+		// This avoids flashing offline while presence members are still joining.
+		reconcilePresenceState(new Set(nextIds.map((id) => Number(id))), false);
+
+		initialPresenceSettleTimer = setTimeout(() => {
+			reconcilePresenceState(new Set(onlineUserIds.value.map((id) => Number(id))), true);
+			initialPresenceSettleTimer = null;
+		}, PRESENCE_OFFLINE_GRACE_MS);
+
+		return;
+	}
+
+	hasPresenceSnapshot.value = true;
+	onlineUserIds.value = nextIds;
+	reconcilePresenceState(new Set(nextIds.map((id) => Number(id))), false);
+};
 
 const findConversation = (conversationId) => {
 	return localConversations.value.find((item) => item.id === Number(conversationId)) || null;
@@ -61,6 +163,34 @@ const moveConversationToTop = (conversationId) => {
 
 	const [conversation] = localConversations.value.splice(index, 1);
 	localConversations.value.unshift(conversation);
+};
+
+const summarizeForList = (message) => {
+	if (!message) {
+		return 'No messages yet.';
+	}
+
+	if (Array.isArray(message.attachments) && message.attachments.length) {
+		const firstAttachment = message.attachments[0];
+		const mimeType = String(firstAttachment?.mimeType || '');
+		if (firstAttachment?.isAudio || mimeType.startsWith('audio/')) {
+			return 'Voice message';
+		}
+
+		if (firstAttachment?.isImage || mimeType.startsWith('image/')) {
+			return 'Sent a photo';
+		}
+
+		return 'Sent a file';
+	}
+
+	return message.text || 'No messages yet.';
+};
+
+const refreshConversationPreview = (conversation) => {
+	const last = conversation.messages[conversation.messages.length - 1] || null;
+	conversation.lastMessage = summarizeForList(last);
+	conversation.lastMessageAt = last?.createdAt || '';
 };
 
 const applyMessagesRead = (conversationId, messageIds = []) => {
@@ -114,8 +244,7 @@ const handleIncomingMessage = (eventPayload) => {
 		conversation.messages.push(message);
 	}
 
-	conversation.lastMessage = message.text || (message.attachments.length ? 'Attachment' : 'New message');
-	conversation.lastMessageAt = message.createdAt;
+	refreshConversationPreview(conversation);
 
 	if (message.senderId !== props.currentUserId) {
 		if (activeConversationId.value === conversationId) {
@@ -130,6 +259,27 @@ const handleIncomingMessage = (eventPayload) => {
 
 const handleMessagesRead = (eventPayload) => {
 	applyMessagesRead(Number(eventPayload?.conversationId || 0), eventPayload?.messageIds || []);
+};
+
+const handleMessageDeleted = (eventPayload) => {
+	const conversationId = Number(eventPayload?.conversationId || 0);
+	const messageId = Number(eventPayload?.messageId || 0);
+	if (!conversationId || !messageId) {
+		return;
+	}
+
+	const conversation = findConversation(conversationId);
+	if (!conversation) {
+		return;
+	}
+
+	const before = conversation.messages.length;
+	conversation.messages = conversation.messages.filter((item) => item.id !== messageId);
+	if (conversation.messages.length === before) {
+		return;
+	}
+
+	refreshConversationPreview(conversation);
 };
 
 const applyTypingState = (conversationId, userName, isTyping) => {
@@ -178,6 +328,7 @@ const syncRealtimeSubscriptions = (conversations) => {
 			window.Echo.private(`chat.${id}`)
 				.listen('.message.sent', handleIncomingMessage)
 				.listen('.messages.read', handleMessagesRead)
+				.listen('.message.deleted', handleMessageDeleted)
 				.listenForWhisper('typing', (payload) => {
 					if (Number(payload?.userId || 0) === Number(props.currentUserId)) {
 						return;
@@ -186,6 +337,7 @@ const syncRealtimeSubscriptions = (conversations) => {
 					applyTypingState(Number(payload?.conversationId || 0), payload?.userName || 'User', Boolean(payload?.isTyping));
 				});
 		}
+
 	}
 
 	subscribedConversationIds.value = nextIds;
@@ -196,6 +348,18 @@ watch(normalizedConversations, (nextConversations) => {
 }, { deep: true, immediate: true });
 
 onBeforeUnmount(() => {
+	window.removeEventListener('app:presence-online-users', handlePresenceUsers);
+
+	if (initialPresenceSettleTimer) {
+		clearTimeout(initialPresenceSettleTimer);
+		initialPresenceSettleTimer = null;
+	}
+
+	for (const timer of pendingOfflineTimers.values()) {
+		clearTimeout(timer);
+	}
+	pendingOfflineTimers.clear();
+
 	if (window.Echo) {
 		for (const id of subscribedConversationIds.value) {
 			window.Echo.leave(`chat.${id}`);
@@ -204,6 +368,18 @@ onBeforeUnmount(() => {
 
 	for (const timer of typingTimers.values()) {
 		clearTimeout(timer);
+	}
+});
+
+onMounted(() => {
+	window.addEventListener('app:presence-online-users', handlePresenceUsers);
+
+	if (Array.isArray(window.__appOnlineUserIds)) {
+		handlePresenceUsers({
+			detail: {
+				userIds: window.__appOnlineUserIds,
+			},
+		});
 	}
 });
 
@@ -220,21 +396,25 @@ const handleSend = ({ conversationId, text, attachments }) => {
 		mimeType: file.type || 'application/octet-stream',
 		sizeKb: Math.max(1, Math.ceil((file.size || 0) / 1024)),
 		isImage: String(file.type || '').startsWith('image/'),
+		isAudio: String(file.type || '').startsWith('audio/'),
 	}));
 
+	const pendingId = optimisticMessageId;
+	optimisticMessageId -= 1;
+
 	conversation.messages.push({
-		id: Date.now(),
+		id: pendingId,
 		senderId: props.currentUserId,
 		senderName: 'You',
 		text,
-		status: 'Delivered',
+		status: 'Sending',
 		createdAt: new Date().toISOString(),
 		avatar: '/images/avatar-default.svg',
 		attachments: attachmentPayload,
+		pendingFiles: attachments || [],
 	});
 
-	conversation.lastMessage = text || (attachmentPayload.length ? 'Attachment' : 'New message');
-	conversation.lastMessageAt = new Date().toISOString();
+	refreshConversationPreview(conversation);
 	moveConversationToTop(conversationId);
 
 	const formData = new FormData();
@@ -245,10 +425,82 @@ const handleSend = ({ conversationId, text, attachments }) => {
 		formData.append('attachments[]', file);
 	}
 
-	router.post(route('chat.send'), formData, {
-		preserveScroll: true,
-		preserveState: true,
-		forceFormData: true,
+	window.axios.post(route('chat.send'), formData, {
+		headers: {
+			'Content-Type': 'multipart/form-data',
+		},
+	}).then(({ data }) => {
+		const target = conversation.messages.find((item) => item.id === pendingId);
+		if (!target) {
+			return;
+		}
+
+		target.id = Number(data?.message?.id || target.id);
+		target.createdAt = data?.message?.createdAt || target.createdAt;
+		target.attachments = data?.message?.attachments || target.attachments;
+		target.status = 'Sent';
+		target.pendingFiles = [];
+		refreshConversationPreview(conversation);
+
+		setTimeout(() => {
+			const persisted = conversation.messages.find((item) => item.id === target.id);
+			if (!persisted || persisted.status === 'Seen') {
+				return;
+			}
+
+			persisted.status = String(data?.status || 'Delivered');
+		}, 260);
+	}).catch(() => {
+		const target = conversation.messages.find((item) => item.id === pendingId);
+		if (target) {
+			target.status = 'Failed';
+		}
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Failed to send message. Please retry.',
+				timeout: 4200,
+			},
+		}));
+	});
+};
+
+const handleRetryMessage = ({ conversationId, messageId }) => {
+	const conversation = findConversation(conversationId);
+	if (!conversation) {
+		return;
+	}
+
+	const message = conversation.messages.find((item) => item.id === Number(messageId));
+	if (!message || message.status !== 'Failed') {
+		return;
+	}
+
+	message.status = 'Sending';
+
+	const formData = new FormData();
+	formData.append('conversationId', String(conversationId));
+	formData.append('text', message.text || '');
+
+	for (const file of message.pendingFiles || []) {
+		formData.append('attachments[]', file);
+	}
+
+	window.axios.post(route('chat.send'), formData, {
+		headers: {
+			'Content-Type': 'multipart/form-data',
+		},
+	}).then(({ data }) => {
+		message.id = Number(data?.message?.id || message.id);
+		message.createdAt = data?.message?.createdAt || message.createdAt;
+		message.attachments = data?.message?.attachments || message.attachments;
+		message.status = String(data?.status || 'Delivered');
+		message.pendingFiles = [];
+		refreshConversationPreview(conversation);
+		moveConversationToTop(conversationId);
+	}).catch(() => {
+		message.status = 'Failed';
 	});
 };
 
@@ -322,6 +574,61 @@ const handleTypingStop = (conversationId) => {
 		isTyping: false,
 	});
 };
+
+const handleMessageAction = ({ action, conversationId, message }) => {
+	if (!action || !message) {
+		return;
+	}
+
+	if (action === 'copy') {
+		navigator.clipboard?.writeText(String(message.text || '')).then(() => {
+			window.dispatchEvent(new CustomEvent('app:toast', {
+				detail: {
+					type: 'success',
+					message: 'Message copied to clipboard.',
+					timeout: 2200,
+				},
+			}));
+		});
+		return;
+	}
+
+	if (action === 'delete') {
+		window.axios.delete(route('chat.messages.destroy', message.id)).then(() => {
+			handleMessageDeleted({
+				conversationId,
+				messageId: message.id,
+			});
+		}).catch(() => {
+			window.dispatchEvent(new CustomEvent('app:toast', {
+				detail: {
+					type: 'error',
+					message: 'Unable to delete that message.',
+					timeout: 3200,
+				},
+			}));
+		});
+		return;
+	}
+
+	window.dispatchEvent(new CustomEvent('app:toast', {
+		detail: {
+			type: 'info',
+			message: `${action.charAt(0).toUpperCase()}${action.slice(1)} is coming soon.`,
+			timeout: 2400,
+		},
+	}));
+};
+
+const handleHeaderAction = ({ action }) => {
+	window.dispatchEvent(new CustomEvent('app:toast', {
+		detail: {
+			type: 'info',
+			message: `${action.charAt(0).toUpperCase()}${action.slice(1)} action is not wired yet.`,
+			timeout: 2200,
+		},
+	}));
+};
 </script>
 
 <template>
@@ -342,12 +649,16 @@ const handleTypingStop = (conversationId) => {
 				:current-user-id="props.currentUserId"
 				:initial-conversation-id="props.initialConversationId"
 				:typing-by-conversation="typingByConversation"
+				:online-by-conversation="onlineByConversation"
 				:error-message="props.errors.text || ''"
 				@send="handleSend"
 				@select-conversation="handleSelectConversation"
 				@delete-conversation="handleDeleteConversation"
 				@typing-start="handleTypingStart"
 				@typing-stop="handleTypingStop"
+				@retry-message="handleRetryMessage"
+				@message-action="handleMessageAction"
+				@header-action="handleHeaderAction"
 			/>
 
 			<UiModal

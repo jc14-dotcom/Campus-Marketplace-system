@@ -7,7 +7,7 @@
 			</span>
 		</div>
 
-		<div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+		<div class="flex items-center gap-2">
 			<input
 				v-model="localValue"
 				type="text"
@@ -15,10 +15,15 @@
 				:placeholder="placeholder"
 				:disabled="disabled"
 				@input="onInput"
+				@focus="onFocus"
+				@blur="onBlur"
 			>
 
-			<label class="inline-flex cursor-pointer items-center justify-center rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
-				Attach
+			<label class="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+				<span class="sr-only">Attach files</span>
+				<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+					<path d="M16.5 6.5 9.1 13.9a3 3 0 1 0 4.24 4.24l7.07-7.08a5 5 0 1 0-7.07-7.07L5.93 11.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+				</svg>
 				<input
 					ref="fileInput"
 					type="file"
@@ -32,10 +37,14 @@
 
 			<button
 				type="submit"
-				class="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50 sm:w-auto"
+				class="inline-flex h-11 w-11 items-center justify-center rounded-xl text-emerald-500 transition hover:bg-emerald-50 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
 				:disabled="disabled || (!localValue.trim() && !selectedFiles.length)"
 			>
-				{{ sendLabel }}
+				<span class="sr-only">{{ sendLabel }}</span>
+				<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+					<path d="M21 3 10 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+					<path d="m21 3-7 18-4-7-7-4 18-7Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+				</svg>
 			</button>
 		</div>
 	</form>
@@ -68,7 +77,9 @@ const localValue = ref(props.modelValue);
 const selectedFiles = ref([]);
 const fileInput = ref(null);
 let typingTimer = null;
+let typingHeartbeat = null;
 const isTyping = ref(false);
+const isFocused = ref(false);
 
 watch(() => props.modelValue, (nextValue) => {
 	localValue.value = nextValue;
@@ -77,18 +88,55 @@ watch(() => props.modelValue, (nextValue) => {
 const onInput = () => {
 	emit('update:modelValue', localValue.value);
 
-	if (!isTyping.value && localValue.value.trim() !== '') {
+	if (!isTyping.value) {
 		isTyping.value = true;
 		emit('typing-start');
 	}
 
 	clearTimeout(typingTimer);
 	typingTimer = setTimeout(() => {
-		if (isTyping.value) {
+		if (isTyping.value && !isFocused.value) {
 			isTyping.value = false;
 			emit('typing-stop');
 		}
 	}, 1200);
+};
+
+const startTypingHeartbeat = () => {
+	clearInterval(typingHeartbeat);
+	typingHeartbeat = setInterval(() => {
+		if (!isFocused.value) {
+			return;
+		}
+
+		emit('typing-start');
+	}, 1000);
+};
+
+const stopTypingHeartbeat = () => {
+	clearInterval(typingHeartbeat);
+	typingHeartbeat = null;
+};
+
+const onFocus = () => {
+	isFocused.value = true;
+
+	if (!isTyping.value) {
+		isTyping.value = true;
+		emit('typing-start');
+	}
+
+	startTypingHeartbeat();
+};
+
+const onBlur = () => {
+	isFocused.value = false;
+	stopTypingHeartbeat();
+
+	if (isTyping.value) {
+		isTyping.value = false;
+		emit('typing-stop');
+	}
 };
 
 const onPickFiles = (event) => {
@@ -110,6 +158,7 @@ const removeFile = (index) => {
 
 onBeforeUnmount(() => {
 	clearTimeout(typingTimer);
+	stopTypingHeartbeat();
 });
 
 const submitMessage = () => {
@@ -131,5 +180,7 @@ const submitMessage = () => {
 		isTyping.value = false;
 		emit('typing-stop');
 	}
+
+	stopTypingHeartbeat();
 };
 </script>

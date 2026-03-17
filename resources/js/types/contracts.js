@@ -35,12 +35,15 @@ export const normalizeMessage = (message = {}) => ({
             mimeType: String(attachment.mimeType || 'application/octet-stream'),
             sizeKb: Number(attachment.sizeKb || 0),
             isImage: Boolean(attachment.isImage || false),
+                isAudio: Boolean(attachment.isAudio || false),
         }))
         : [],
 });
 
 export const normalizeConversation = (conversation = {}) => ({
     id: Number(conversation.id || 0),
+            partnerId: Number(conversation.partnerId || 0),
+            partnerEmail: String(conversation.partnerEmail || ''),
     title: String(conversation.title || 'Conversation'),
     subtitle: String(conversation.subtitle || ''),
     lastMessage: String(conversation.lastMessage || ''),

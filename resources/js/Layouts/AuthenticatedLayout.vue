@@ -2,7 +2,7 @@
 import Navbar from '@/Components/Layout/Navbar.vue';
 import MobileBottomNav from '@/Components/Layout/MobileBottomNav.vue';
 import ToastNotifications from '@/Components/UI/ToastNotifications.vue';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 
 const page = usePage();
@@ -100,6 +100,51 @@ const removeStart = router.on('start', beginLoading);
 const removeFinish = router.on('finish', endLoading);
 const removeError = router.on('error', onVisitError);
 const removeInvalid = router.on('invalid', onVisitInvalid);
+
+const publishOnlineUsers = (users) => {
+    const userIds = Array.isArray(users)
+        ? users.map((user) => Number(user?.id || 0)).filter((id) => id > 0)
+        : [];
+
+    window.__appOnlineUserIds = userIds;
+    window.dispatchEvent(new CustomEvent('app:presence-online-users', {
+        detail: { userIds },
+    }));
+};
+
+onMounted(() => {
+    if (!window.Echo) {
+        return;
+    }
+
+    if (window.__appPresenceSubscribed) {
+        if (Array.isArray(window.__appOnlineUserIds)) {
+            publishOnlineUsers(window.__appOnlineUserIds.map((id) => ({ id })));
+        }
+        return;
+    }
+
+    window.__appPresenceSubscribed = true;
+
+    window.Echo.join('online')
+        .here((users) => {
+            publishOnlineUsers(users);
+        })
+        .joining((user) => {
+            const current = Array.isArray(window.__appOnlineUserIds) ? window.__appOnlineUserIds : [];
+            const next = new Set(current);
+            const userId = Number(user?.id || 0);
+            if (userId > 0) {
+                next.add(userId);
+            }
+            publishOnlineUsers(Array.from(next).map((id) => ({ id })));
+        })
+        .leaving((user) => {
+            const current = Array.isArray(window.__appOnlineUserIds) ? window.__appOnlineUserIds : [];
+            const leavingId = Number(user?.id || 0);
+            publishOnlineUsers(current.filter((id) => Number(id) !== leavingId).map((id) => ({ id })));
+        });
+});
 
 onBeforeUnmount(() => {
     removeStart();

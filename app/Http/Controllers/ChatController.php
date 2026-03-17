@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\MessageDeleted;
 use App\Events\MessageSent;
 use App\Events\MessagesRead;
 use App\Models\Conversation;
@@ -135,7 +136,7 @@ class ChatController extends Controller
             ->with('success', 'Conversation deleted.');
     }
 
-    public function send(Request $request): RedirectResponse
+    public function send(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'conversationId' => ['required', 'integer'],
@@ -178,13 +179,15 @@ class ChatController extends Controller
             ->with(['sender:id,name,avatar_path', 'attachments'])
             ->findOrFail($message->id);
 
-        $this->broadcastSafely(fn () => broadcast(new MessageSent($message, $conversation))->toOthers());
+        $broadcasted = $this->broadcastSafely(fn () => broadcast(new MessageSent($message, $conversation))->toOthers());
 
         $conversation->touch();
 
-        return redirect()
-            ->route('chat.index', ['conversation' => $conversation->id])
-            ->with('success', 'Message sent.');
+        return response()->json([
+            'conversationId' => (int) $conversation->id,
+            'message' => $this->transformMessage($message, (int) $user->id),
+            'status' => $broadcasted ? 'Delivered' : 'Sent',
+        ]);
     }
 
     public function markConversationRead(Request $request, Conversation $conversation): JsonResponse
@@ -208,6 +211,27 @@ class ChatController extends Controller
         return response()->json([
             'conversationId' => (int) $conversation->id,
             'readMessageIds' => $readIds,
+        ]);
+    }
+
+    public function destroyMessage(Request $request, Message $message): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+        $conversation = Conversation::query()->findOrFail((int) $message->conversation_id);
+        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+
+        abort_unless($isParticipant, 403);
+
+        $messageId = (int) $message->id;
+        $conversationId = (int) $conversation->id;
+
+        $message->delete();
+
+        $this->broadcastSafely(fn () => broadcast(new MessageDeleted($conversationId, $messageId, $userId))->toOthers());
+
+        return response()->json([
+            'conversationId' => $conversationId,
+            'messageId' => $messageId,
         ]);
     }
 
@@ -250,9 +274,11 @@ class ChatController extends Controller
 
             return [
                 'id' => (int) $conversation->id,
+                'partnerId' => (int) ($partner?->id ?? 0),
                 'title' => $partner?->name ?? 'User',
-                'subtitle' => $conversation->product?->title ?? 'Conversation',
-                'lastMessage' => $lastMessage?->message ?? 'No messages yet.',
+                'partnerEmail' => $partner?->email ?? '',
+                'subtitle' => '',
+                'lastMessage' => $lastMessage ? $this->summarizeMessageForList($lastMessage) : 'No messages yet.',
                 'lastMessageAt' => optional($lastMessage?->created_at)->toIso8601String(),
                 'unreadCount' => (int) ($conversation->unread_count ?? 0),
                 'avatar' => $partner?->avatar_url ?? '/images/avatar-default.svg',
@@ -282,16 +308,40 @@ class ChatController extends Controller
                 'mimeType' => $attachment->mime_type,
                 'sizeKb' => (int) ceil(((int) $attachment->file_size) / 1024),
                 'isImage' => str_starts_with((string) $attachment->mime_type, 'image/'),
+                'isAudio' => str_starts_with((string) $attachment->mime_type, 'audio/'),
             ])->values()->all(),
         ];
     }
 
-    private function broadcastSafely(callable $callback): void
+    private function summarizeMessageForList(Message $message): string
+    {
+        $firstAttachment = $message->attachments->first();
+
+        if ($firstAttachment) {
+            $mimeType = (string) ($firstAttachment->mime_type ?? '');
+
+            if (str_starts_with($mimeType, 'audio/')) {
+                return 'Voice message';
+            }
+
+            if (str_starts_with($mimeType, 'image/')) {
+                return 'Sent a photo';
+            }
+
+            return 'Sent a file';
+        }
+
+        return (string) ($message->message ?: 'No messages yet.');
+    }
+
+    private function broadcastSafely(callable $callback): bool
     {
         try {
             $callback();
+            return true;
         } catch (Throwable $exception) {
             report($exception);
+            return false;
         }
     }
 }
