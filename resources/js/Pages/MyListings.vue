@@ -55,6 +55,14 @@ onBeforeUnmount(() => {
     clearTimeout(debounceHandle.value);
 });
 
+const formatPrice = (price, currency = 'PHP') => {
+    return new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: String(currency || 'PHP').toUpperCase(),
+        maximumFractionDigits: 0,
+    }).format(Number(price || 0));
+};
+
 const deleteProduct = (product) => {
     if (!window.confirm(`Delete ${product.name}? This action cannot be undone.`)) {
         return;
@@ -123,7 +131,7 @@ const deleteProduct = (product) => {
                         </div>
                         <p class="text-xs text-slate-500 dark:text-slate-400">Updated: {{ product.updatedAt || 'N/A' }}</p>
                         <div class="flex items-center justify-between">
-                            <p class="text-xl font-bold text-slate-900 dark:text-slate-100">${{ Number(product.price || 0).toLocaleString() }}</p>
+                            <p class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ formatPrice(product.price, product.currency) }}</p>
                             <p class="text-xs text-slate-500 dark:text-slate-400">{{ product.category }}</p>
                         </div>
 

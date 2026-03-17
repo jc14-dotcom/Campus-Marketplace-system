@@ -1,5 +1,9 @@
 ﻿<template>
-    <section class="glass-panel rounded-2xl p-5 md:p-8">
+    <section class="glass-panel relative rounded-2xl p-5 md:p-8">
+        <div v-if="$slots.actions" class="absolute right-4 top-4 z-10">
+            <slot name="actions" />
+        </div>
+
         <div class="grid gap-6 md:grid-cols-[1.2fr_1fr] md:items-start">
             <div>
                 <button type="button" class="block w-full" @click="openPreview">
@@ -64,7 +68,7 @@ const props = defineProps({
     },
     currency: {
         type: String,
-        default: 'USD',
+        default: 'PHP',
     },
     locale: {
         type: String,
@@ -73,9 +77,10 @@ const props = defineProps({
 });
 
 const formattedPrice = computed(() => {
+    const currency = String(props.product.currency || props.currency || 'PHP').toUpperCase();
     return new Intl.NumberFormat(props.locale, {
         style: 'currency',
-        currency: props.currency,
+        currency,
         maximumFractionDigits: 0,
     }).format(Number(props.product.price || 0));
 });

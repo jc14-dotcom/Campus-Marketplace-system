@@ -2,6 +2,7 @@ export const normalizeProduct = (product = {}) => ({
     id: Number(product.id || 0),
     name: String(product.name || ''),
     price: Number(product.price || 0),
+    currency: String(product.currency || 'PHP'),
     rating: Number(product.rating || 0),
     category: String(product.category || 'All'),
     image: String(product.image || ''),

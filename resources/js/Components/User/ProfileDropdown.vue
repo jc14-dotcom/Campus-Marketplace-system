@@ -1,9 +1,12 @@
 <script setup>
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import UiModal from '@/Components/UI/Modal.vue';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 
 const open = ref(false);
 const root = ref(null);
+const confirmingSignOut = ref(false);
 const page = usePage();
 
 const user = computed(() => page.props.auth?.user ?? {});
@@ -14,6 +17,20 @@ const toggle = () => {
 
 const close = () => {
     open.value = false;
+};
+
+const openSignOutConfirmation = () => {
+    close();
+    confirmingSignOut.value = true;
+};
+
+const closeSignOutConfirmation = () => {
+    confirmingSignOut.value = false;
+};
+
+const confirmSignOut = () => {
+    confirmingSignOut.value = false;
+    router.post(route('logout'));
 };
 
 const onClickOutside = (event) => {
@@ -43,7 +60,7 @@ onUnmounted(() => {
             @click="toggle"
         >
             <span class="sr-only">Open user menu</span>
-            <img class="me-2 h-8 w-8 rounded-full" src="/images/avatar-default.svg" alt="User avatar">
+            <img class="me-2 h-8 w-8 rounded-full object-cover" :src="user.avatar_url || '/images/avatar-default.svg'" alt="User avatar">
             <span class="hidden sm:inline">{{ user.name || 'Account' }}</span>
             <svg class="ms-2 h-4 w-4" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 9-7 7-7-7"/></svg>
         </button>
@@ -66,16 +83,44 @@ onUnmounted(() => {
                     Profile
                 </Link>
 
-                <Link
-                    :href="route('logout')"
-                    method="post"
-                    as="button"
+                <button
+                    type="button"
                     class="mt-1 flex w-full items-center rounded-xl px-3 py-2 text-left text-sm font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
-                    @click="close"
+                    @click="openSignOutConfirmation"
                 >
                     Sign out
-                </Link>
+                </button>
             </div>
         </div>
+
+        <UiModal
+            :show="confirmingSignOut"
+            size="medium"
+            title="Sign out"
+            @close="closeSignOutConfirmation"
+        >
+            <template #icon>
+                <div class="flex h-12 w-12 items-center justify-center rounded-full border-2 border-rose-500/70 bg-rose-500/10">
+                    <svg class="h-6 w-6 text-rose-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M15 3h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M10 17l5-5-5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M15 12H4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+            </template>
+
+            <p>Are you sure you want to sign out of your account?</p>
+
+            <template #footer>
+                <SecondaryButton @click="closeSignOutConfirmation">No, cancel</SecondaryButton>
+                <button
+                    type="button"
+                    class="inline-flex items-center rounded-xl bg-rose-600 px-6 py-3 text-base font-semibold text-white transition hover:bg-rose-700"
+                    @click="confirmSignOut"
+                >
+                    Yes, I'm sure
+                </button>
+            </template>
+        </UiModal>
     </div>
 </template>

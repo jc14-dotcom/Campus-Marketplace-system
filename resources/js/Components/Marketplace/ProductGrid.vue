@@ -36,7 +36,7 @@ defineProps({
 	},
 	currency: {
 		type: String,
-		default: 'USD',
+		default: 'PHP',
 	},
 	locale: {
 		type: String,

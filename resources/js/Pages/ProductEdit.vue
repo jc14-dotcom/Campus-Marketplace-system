@@ -22,6 +22,7 @@ const form = useForm({
     title: props.product.title || '',
     description: props.product.description || '',
     price: props.product.price || '',
+    currency: props.product.currency || 'PHP',
     condition: props.product.condition || '',
     status: props.product.status || 'available',
     category_id: props.product.category_id || '',
@@ -143,6 +144,13 @@ const submit = () => {
                         <label class="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200" for="price">Price</label>
                         <input id="price" v-model="form.price" type="number" min="0" step="0.01" class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" required>
                         <p v-if="form.errors.price" class="mt-1 text-xs text-rose-600">{{ form.errors.price }}</p>
+
+                        <label class="mt-3 mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200" for="currency">Currency</label>
+                        <select id="currency" v-model="form.currency" class="w-full rounded-xl border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100" required>
+                            <option value="PHP">Philippine Peso (PHP)</option>
+                            <option value="USD">US Dollar (USD)</option>
+                        </select>
+                        <p v-if="form.errors.currency" class="mt-1 text-xs text-rose-600">{{ form.errors.currency }}</p>
                     </div>
 
                     <div>

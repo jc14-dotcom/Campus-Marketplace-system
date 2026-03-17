@@ -25,7 +25,10 @@
 
         <div>
             <div class="flex items-center justify-between mb-3">
-                <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300">{{ product.category || 'General' }}</span>
+                <div class="flex items-center gap-2">
+                    <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300">{{ product.category || 'General' }}</span>
+                    <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ String(product.currency || currency || 'PHP').toUpperCase() }}</span>
+                </div>
 
                 <div class="flex items-center space-x-1 rtl:space-x-reverse">
                     <svg
@@ -68,7 +71,7 @@ const props = defineProps({
     },
     currency: {
         type: String,
-        default: 'USD',
+        default: 'PHP',
     },
     locale: {
         type: String,
@@ -81,9 +84,10 @@ defineEmits(['toggle-save']);
 const roundedRating = computed(() => Math.round(Number(props.product.rating || 0)));
 const formattedPrice = computed(() => {
     const value = Number(props.product.price || 0);
+    const currency = String(props.product.currency || props.currency || 'PHP').toUpperCase();
     return new Intl.NumberFormat(props.locale, {
         style: 'currency',
-        currency: props.currency,
+        currency,
         maximumFractionDigits: 0,
     }).format(value);
 });

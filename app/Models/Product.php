@@ -16,6 +16,7 @@ class Product extends Model
         'title',
         'description',
         'price',
+        'currency',
         'condition',
         'status',
         'category_id',

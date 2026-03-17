@@ -21,6 +21,7 @@ class UpdateProductRequest extends FormRequest
             'title' => ['required', 'string', 'max:255'],
             'description' => ['required', 'string', 'max:5000'],
             'price' => ['required', 'numeric', 'min:0'],
+            'currency' => ['required', Rule::in(['PHP', 'USD'])],
             'condition' => ['required', 'string', 'max:100'],
             'status' => ['required', Rule::in(['available', 'reserved', 'sold'])],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],

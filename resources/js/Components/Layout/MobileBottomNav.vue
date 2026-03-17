@@ -18,7 +18,6 @@ const isActive = (paths = []) => {
                 <li>
                     <Link
                         :href="route('marketplace.index')"
-                        prefetch
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
                         :class="isActive(['/marketplace']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
                     >
@@ -28,7 +27,6 @@ const isActive = (paths = []) => {
                 <li>
                     <Link
                         :href="route('saved-items.index')"
-                        prefetch
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
                         :class="isActive(['/saved-items']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
                     >
@@ -38,7 +36,6 @@ const isActive = (paths = []) => {
                 <li>
                     <Link
                         :href="route('products.mine')"
-                        prefetch
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
                         :class="isActive(['/my-listings']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
                     >
@@ -48,7 +45,6 @@ const isActive = (paths = []) => {
                 <li>
                     <Link
                         :href="route('chat.index')"
-                        prefetch
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
                         :class="isActive(['/chat']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
                     >
@@ -58,7 +54,6 @@ const isActive = (paths = []) => {
                 <li>
                     <Link
                         :href="route('profile.edit')"
-                        prefetch
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
                         :class="isActive(['/profile']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
                     >

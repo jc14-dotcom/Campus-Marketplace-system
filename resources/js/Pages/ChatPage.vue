@@ -60,8 +60,7 @@ const handleSend = ({ conversationId, text }) => {
 
 		<section class="mx-auto max-w-7xl p-4 md:p-6 space-y-4 animate-rise">
 			<div class="glass-panel rounded-2xl p-5">
-				<h1 class="text-2xl font-semibold text-slate-900 dark:text-slate-100">Messages</h1>
-				<p class="mt-1 text-sm text-slate-600 dark:text-slate-300">Talk to sellers, negotiate offers, and track updates in one place.</p>
+				<p class="text-sm text-slate-600 dark:text-slate-300">Talk to sellers, negotiate offers, and track updates in one place.</p>
 			</div>
 
 			<ChatWindow

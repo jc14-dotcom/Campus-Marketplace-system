@@ -4,7 +4,7 @@
             <div class="max-w-screen-xl px-4 mx-auto py-3">
             <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 md:gap-8">
-                    <Link :href="brandUrl" prefetch class="shrink-0 flex items-center gap-3">
+                    <Link :href="brandUrl" class="shrink-0 flex items-center gap-3">
                         <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 font-bold dark:bg-emerald-900/40 dark:text-emerald-300">M</span>
                         <div>
                             <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ brandName }}</p>
@@ -21,7 +21,6 @@
                                 :preserve-state="item.preserveState ?? false"
                                 :preserve-scroll="item.preserveScroll ?? false"
                                 :replace="item.replace ?? false"
-                                prefetch
                                 class="inline-flex rounded-full px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
                             >
                                 {{ item.label }}
@@ -42,7 +41,6 @@
 
                     <Link
                         :href="route('saved-items.index')"
-                        prefetch
                         class="hidden sm:inline-flex items-center rounded-xl justify-center px-3 py-2.5 hover:bg-slate-100 text-sm font-medium leading-none text-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                         <span class="sr-only">Saved items</span>
@@ -53,7 +51,7 @@
                         <span class="ms-2 rounded-full bg-emerald-500 px-2 py-0.5 text-xs font-semibold text-white">{{ savedCount }}</span>
                     </Link>
 
-                    <div class="hidden md:block">
+                    <div class="block">
                         <ProfileDropdown />
                     </div>
 
@@ -68,6 +66,14 @@
             </div>
 
             <div v-if="isMobileMenuOpen" class="lg:hidden mt-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                <div class="mb-3 flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <img class="h-9 w-9 rounded-full object-cover" :src="user.avatar_url || '/images/avatar-default.svg'" alt="User avatar">
+                    <div class="min-w-0">
+                        <p class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ user.name || 'Account' }}</p>
+                        <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ user.email }}</p>
+                    </div>
+                </div>
+
                 <ul class="space-y-1">
                     <li v-for="item in navItems" :key="`mobile-${item.label}`">
                         <Link
@@ -77,8 +83,8 @@
                             :preserve-state="item.preserveState ?? false"
                             :preserve-scroll="item.preserveScroll ?? false"
                             :replace="item.replace ?? false"
-                            prefetch
                             class="block rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                            @click="isMobileMenuOpen = false"
                         >
                             {{ item.label }}
                         </Link>
@@ -86,9 +92,17 @@
                 </ul>
 
                 <div class="mt-3 grid grid-cols-2 gap-2">
-                    <Link :href="route('saved-items.index')" prefetch class="rounded-xl bg-emerald-600 px-3 py-2.5 text-center text-sm font-semibold text-white">Saved ({{ savedCount }})</Link>
-                    <Link :href="route('profile.edit')" prefetch class="rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">Profile</Link>
+                    <Link :href="route('saved-items.index')" class="rounded-xl bg-emerald-600 px-3 py-2.5 text-center text-sm font-semibold text-white" @click="isMobileMenuOpen = false">Saved ({{ savedCount }})</Link>
+                    <Link :href="route('profile.edit')" class="rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" @click="isMobileMenuOpen = false">Profile</Link>
                 </div>
+
+                <button
+                    type="button"
+                    class="mt-2 w-full rounded-xl bg-rose-600 px-3 py-2.5 text-center text-sm font-semibold text-white transition hover:bg-rose-700"
+                    @click="signOut"
+                >
+                    Sign out
+                </button>
             </div>
         </div>
         </div>
@@ -97,8 +111,8 @@
 
 <script setup>
 import ProfileDropdown from '@/Components/User/ProfileDropdown.vue';
-import { Link } from '@inertiajs/vue3';
-import { onMounted, ref } from 'vue';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { computed, onMounted, ref } from 'vue';
 
 defineProps({
     brandName: {
@@ -129,6 +143,13 @@ defineProps({
 
 const isMobileMenuOpen = ref(false);
 const isDark = ref(false);
+const page = usePage();
+const user = computed(() => page.props.auth?.user ?? {});
+
+const signOut = () => {
+    isMobileMenuOpen.value = false;
+    router.post(route('logout'));
+};
 
 const applyTheme = (dark) => {
     isDark.value = dark;

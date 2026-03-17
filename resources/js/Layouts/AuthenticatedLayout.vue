@@ -1,6 +1,7 @@
 <script setup>
 import Navbar from '@/Components/Layout/Navbar.vue';
 import MobileBottomNav from '@/Components/Layout/MobileBottomNav.vue';
+import ToastNotifications from '@/Components/UI/ToastNotifications.vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 
@@ -15,7 +16,6 @@ const navItems = computed(() => [
         preserveScroll: true,
         replace: true,
     },
-    { label: 'Saved', href: route('saved-items.index') },
     { label: 'My Listings', href: route('products.mine') },
     {
         label: 'Best Sellers',
@@ -39,17 +39,38 @@ const navItems = computed(() => [
 ]);
 
 const savedCount = computed(() => Number(page.props.savedCount ?? 0));
+const pageComponent = computed(() => String(page.component || ''));
+const isMarketplaceLikeSkeleton = computed(() => (
+    pageComponent.value === 'Marketplace'
+    || pageComponent.value === 'SavedItems'
+    || pageComponent.value === 'MyListings'
+));
 
 const isPageLoading = ref(false);
 let loadingTimer = null;
+
+const notify = (type, message, timeout = 3600) => {
+    window.dispatchEvent(new CustomEvent('app:toast', {
+        detail: {
+            type,
+            message,
+            timeout,
+        },
+    }));
+};
 
 const isPartialReloadVisit = (event) => {
     const onlyProps = event?.detail?.visit?.only;
     return Array.isArray(onlyProps) && onlyProps.length > 0;
 };
 
+const isMutationVisit = (event) => {
+    const method = String(event?.detail?.visit?.method || 'get').toLowerCase();
+    return method !== 'get';
+};
+
 const beginLoading = (event) => {
-    if (isPartialReloadVisit(event)) {
+    if (isPartialReloadVisit(event) || isMutationVisit(event)) {
         return;
     }
 
@@ -64,10 +85,20 @@ const endLoading = () => {
     isPageLoading.value = false;
 };
 
+const onVisitError = () => {
+    endLoading();
+    notify('error', 'Something went wrong while loading the page. Please try again.', 5000);
+};
+
+const onVisitInvalid = () => {
+    endLoading();
+    notify('error', 'Some fields are invalid. Please review your input and try again.', 4500);
+};
+
 const removeStart = router.on('start', beginLoading);
 const removeFinish = router.on('finish', endLoading);
-const removeError = router.on('error', endLoading);
-const removeInvalid = router.on('invalid', endLoading);
+const removeError = router.on('error', onVisitError);
+const removeInvalid = router.on('invalid', onVisitInvalid);
 
 onBeforeUnmount(() => {
     removeStart();
@@ -82,6 +113,7 @@ onBeforeUnmount(() => {
     <div>
         <div class="min-h-screen bg-gray-100 dark:bg-slate-950">
             <Navbar :nav-items="navItems" :saved-count="savedCount" />
+            <ToastNotifications />
 
             <!-- Page Heading -->
             <header
@@ -96,20 +128,49 @@ onBeforeUnmount(() => {
             <!-- Page Content -->
             <main class="pb-24 md:pb-0">
                 <div v-if="isPageLoading" class="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
-                    <div class="animate-pulse rounded-2xl bg-slate-200/80 p-6 dark:bg-slate-800/80">
-                        <div class="h-6 w-48 rounded bg-slate-300 dark:bg-slate-700" />
-                        <div class="mt-4 h-4 w-full rounded bg-slate-300 dark:bg-slate-700" />
-                        <div class="mt-2 h-4 w-5/6 rounded bg-slate-300 dark:bg-slate-700" />
-                    </div>
-
-                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        <div v-for="item in 6" :key="item" class="animate-pulse rounded-2xl bg-slate-200/80 p-4 dark:bg-slate-800/80">
-                            <div class="h-40 w-full rounded-xl bg-slate-300 dark:bg-slate-700" />
-                            <div class="mt-4 h-4 w-3/4 rounded bg-slate-300 dark:bg-slate-700" />
-                            <div class="mt-2 h-4 w-1/2 rounded bg-slate-300 dark:bg-slate-700" />
-                            <div class="mt-4 h-9 w-24 rounded-lg bg-slate-300 dark:bg-slate-700" />
+                    <template v-if="isMarketplaceLikeSkeleton">
+                        <div class="animate-pulse rounded-2xl bg-slate-200/80 p-6 dark:bg-slate-800/80">
+                            <div class="h-6 w-48 rounded bg-slate-300 dark:bg-slate-700" />
+                            <div class="mt-4 h-4 w-full rounded bg-slate-300 dark:bg-slate-700" />
+                            <div class="mt-2 h-4 w-5/6 rounded bg-slate-300 dark:bg-slate-700" />
                         </div>
-                    </div>
+
+                        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            <div v-for="item in 6" :key="item" class="animate-pulse rounded-2xl bg-slate-200/80 p-4 dark:bg-slate-800/80">
+                                <div class="h-40 w-full rounded-xl bg-slate-300 dark:bg-slate-700" />
+                                <div class="mt-4 h-4 w-3/4 rounded bg-slate-300 dark:bg-slate-700" />
+                                <div class="mt-2 h-4 w-1/2 rounded bg-slate-300 dark:bg-slate-700" />
+                                <div class="mt-4 h-9 w-24 rounded-lg bg-slate-300 dark:bg-slate-700" />
+                            </div>
+                        </div>
+                    </template>
+
+                    <template v-else>
+                        <div class="animate-pulse rounded-2xl bg-slate-200/80 p-6 dark:bg-slate-800/80">
+                            <div class="h-7 w-56 rounded bg-slate-300 dark:bg-slate-700" />
+                            <div class="mt-3 h-4 w-80 rounded bg-slate-300 dark:bg-slate-700" />
+                        </div>
+
+                        <div class="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+                            <div class="animate-pulse rounded-2xl bg-slate-200/80 p-6 dark:bg-slate-800/80">
+                                <div class="h-5 w-44 rounded bg-slate-300 dark:bg-slate-700" />
+                                <div class="mt-4 h-10 w-full rounded-xl bg-slate-300 dark:bg-slate-700" />
+                                <div class="mt-3 h-10 w-full rounded-xl bg-slate-300 dark:bg-slate-700" />
+                                <div class="mt-4 h-10 w-32 rounded-xl bg-slate-300 dark:bg-slate-700" />
+                            </div>
+                            <div class="space-y-4">
+                                <div class="animate-pulse rounded-2xl bg-slate-200/80 p-6 dark:bg-slate-800/80">
+                                    <div class="h-5 w-40 rounded bg-slate-300 dark:bg-slate-700" />
+                                    <div class="mt-4 h-10 w-full rounded-xl bg-slate-300 dark:bg-slate-700" />
+                                    <div class="mt-3 h-10 w-full rounded-xl bg-slate-300 dark:bg-slate-700" />
+                                </div>
+                                <div class="animate-pulse rounded-2xl bg-slate-200/80 p-6 dark:bg-slate-800/80">
+                                    <div class="h-5 w-36 rounded bg-slate-300 dark:bg-slate-700" />
+                                    <div class="mt-4 h-10 w-40 rounded-xl bg-slate-300 dark:bg-slate-700" />
+                                </div>
+                            </div>
+                        </div>
+                    </template>
                 </div>
 
                 <slot v-else />

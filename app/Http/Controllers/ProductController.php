@@ -23,7 +23,7 @@ class ProductController extends Controller
         $status = trim((string) $request->string('status')->value());
 
         $products = Product::query()
-            ->select(['id', 'user_id', 'category_id', 'title', 'price', 'status', 'updated_at'])
+            ->select(['id', 'user_id', 'category_id', 'title', 'price', 'currency', 'status', 'updated_at'])
             ->with(['category', 'images'])
             ->where('user_id', Auth::id())
             ->when($queryText !== '', function ($query) use ($queryText) {
@@ -39,6 +39,7 @@ class ProductController extends Controller
                 'id' => $product->id,
                 'name' => $product->title,
                 'price' => (float) $product->price,
+                'currency' => $product->currency,
                 'category' => $product->category?->name ?? 'General',
                 'status' => $product->status,
                 'updatedAt' => optional($product->updated_at)->format('M d, Y h:i A'),
@@ -103,6 +104,7 @@ class ProductController extends Controller
                 'id' => $product->id,
                 'name' => $product->title,
                 'price' => (float) $product->price,
+                'currency' => $product->currency,
                 'description' => $product->description,
                 'image' => $this->resolveProductImage($product),
                 'images' => $images,
@@ -115,7 +117,7 @@ class ProductController extends Controller
                 'id' => $product->user->id,
                 'name' => $product->user->name,
                 'role' => 'Seller',
-                'avatar' => '/images/avatar-default.svg',
+                'avatar' => $product->user->avatar_url,
             ],
             'canEdit' => Auth::id() === $product->user_id,
         ]);
@@ -133,6 +135,7 @@ class ProductController extends Controller
                 'title' => $product->title,
                 'description' => $product->description,
                 'price' => (float) $product->price,
+                'currency' => $product->currency,
                 'condition' => $product->condition,
                 'status' => $product->status,
                 'category_id' => $product->category_id,

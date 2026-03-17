@@ -25,7 +25,7 @@ class MarketplaceController extends Controller
             ->values();
 
         $products = Product::query()
-            ->select(['id', 'user_id', 'category_id', 'title', 'price', 'created_at'])
+            ->select(['id', 'user_id', 'category_id', 'title', 'price', 'currency', 'created_at'])
             ->with([
                 'category:id,name',
                 'images:id,product_id,image_path,sort_order',
@@ -52,6 +52,7 @@ class MarketplaceController extends Controller
                     'id' => $product->id,
                     'name' => $product->title,
                     'price' => (float) $product->price,
+                    'currency' => $product->currency,
                     'rating' => 0,
                     'category' => $product->category?->name ?? 'General',
                     'image' => $image ? Storage::url($image->image_path) : '/images/product-placeholder.svg',
