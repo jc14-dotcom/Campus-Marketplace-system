@@ -20,8 +20,7 @@
 				:product="product"
 				:currency="currency"
 				:locale="locale"
-				:add-to-cart-label="addToCartLabel"
-				@add-to-cart="$emit('add-to-cart', $event)"
+				@toggle-save="$emit('toggle-save', $event)"
 			/>
 		</div>
 	</div>
@@ -43,10 +42,6 @@ defineProps({
 		type: String,
 		default: 'en-US',
 	},
-	addToCartLabel: {
-		type: String,
-		default: 'Add to cart',
-	},
 	loading: {
 		type: Boolean,
 		default: false,
@@ -61,5 +56,5 @@ defineProps({
 	},
 });
 
-defineEmits(['add-to-cart']);
+defineEmits(['toggle-save']);
 </script>

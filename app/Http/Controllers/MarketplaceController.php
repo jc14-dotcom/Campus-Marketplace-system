@@ -4,44 +4,72 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class MarketplaceController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        $currentUserId = Auth::id();
+        $queryText = trim((string) $request->string('q')->value());
+        $categoryFilter = trim((string) $request->string('category')->value());
+        $sort = (string) $request->string('sort')->value();
+
         $categories = Category::query()
             ->orderBy('name')
             ->pluck('name')
             ->values();
 
         $products = Product::query()
-            ->with('category')
-            ->latest()
-            ->get()
-            ->map(fn (Product $product) => [
-                'id' => $product->id,
-                'name' => $product->title,
-                'price' => (float) $product->price,
-                'rating' => 0,
-                'category' => $product->category?->name ?? 'General',
-                'image' => '/images/product-placeholder.svg',
-                'url' => route('product.show', $product),
-            ]);
+            ->select(['id', 'user_id', 'category_id', 'title', 'price', 'created_at'])
+            ->with([
+                'category:id,name',
+                'images:id,product_id,image_path,sort_order',
+            ])
+            ->withExists([
+                'wishlists as is_saved' => fn ($query) => $query->where('user_id', $currentUserId),
+            ])
+            ->when($currentUserId, fn ($query) => $query->where('user_id', '!=', $currentUserId))
+            ->when($queryText !== '', function ($query) use ($queryText) {
+                $query->where('title', 'like', "%{$queryText}%");
+            })
+            ->when($categoryFilter !== '' && $categoryFilter !== 'All', function ($query) use ($categoryFilter) {
+                $query->whereHas('category', fn ($categoryQuery) => $categoryQuery->where('name', $categoryFilter));
+            })
+            ->when($sort === 'deals', fn ($query) => $query->orderBy('price'))
+            ->when($sort === 'best', fn ($query) => $query->orderByDesc('created_at'))
+            ->when(!in_array($sort, ['best', 'deals'], true), fn ($query) => $query->latest())
+            ->paginate(12)
+            ->withQueryString()
+            ->through(function (Product $product) {
+                $image = $product->images->sortBy('sort_order')->first();
+
+                return [
+                    'id' => $product->id,
+                    'name' => $product->title,
+                    'price' => (float) $product->price,
+                    'rating' => 0,
+                    'category' => $product->category?->name ?? 'General',
+                    'image' => $image ? Storage::url($image->image_path) : '/images/product-placeholder.svg',
+                    'isSaved' => (bool) ($product->is_saved ?? false),
+                    'url' => route('product.show', $product),
+                ];
+            });
 
         return Inertia::render('Marketplace', [
-            'navItems' => [
-                ['label' => 'Home', 'href' => '/marketplace'],
-                ['label' => 'Best Sellers', 'href' => '/marketplace?sort=best'],
-                ['label' => 'Deals', 'href' => '/marketplace?sort=deals'],
-                ['label' => 'Sell', 'href' => route('products.create')],
-            ],
             'categories' => collect(['All'])
                 ->merge($categories)
                 ->values(),
-            'cartCount' => (int) session('cart_count', 0),
             'products' => $products,
+            'filters' => [
+                'q' => $queryText,
+                'category' => $categoryFilter !== '' ? $categoryFilter : 'All',
+                'sort' => $sort,
+            ],
         ]);
     }
 }

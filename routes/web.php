@@ -1,10 +1,10 @@
 <?php
 
-use App\Http\Controllers\CartController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SavedItemController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +20,10 @@ Route::get('/dashboard', function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('/marketplace', [MarketplaceController::class, 'index'])->name('marketplace.index');
+    Route::get('/saved-items', [SavedItemController::class, 'index'])->name('saved-items.index');
+    Route::post('/saved-items/{product}', [SavedItemController::class, 'store'])->name('saved-items.store');
+    Route::delete('/saved-items/{product}', [SavedItemController::class, 'destroy'])->name('saved-items.destroy');
+    Route::get('/my-listings', [ProductController::class, 'mine'])->name('products.mine');
     Route::get('/products/create', [ProductController::class, 'create'])->name('products.create');
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
@@ -28,7 +32,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/product/{product}', [ProductController::class, 'show'])->name('product.show');
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
 
-    Route::post('/cart/items', [CartController::class, 'store'])->name('cart.store');
     Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');

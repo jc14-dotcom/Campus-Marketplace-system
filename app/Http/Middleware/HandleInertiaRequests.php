@@ -34,6 +34,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
             ],
+            'savedCount' => $request->user() ? $request->user()->wishlists()->count() : 0,
         ];
     }
 }

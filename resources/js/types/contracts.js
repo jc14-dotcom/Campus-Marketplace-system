@@ -5,6 +5,8 @@ export const normalizeProduct = (product = {}) => ({
     rating: Number(product.rating || 0),
     category: String(product.category || 'All'),
     image: String(product.image || ''),
+    images: Array.isArray(product.images) ? product.images.map((item) => String(item || '')) : [],
+    isSaved: Boolean(product.isSaved || false),
     url: String(product.url || '#'),
     description: String(product.description || ''),
 });

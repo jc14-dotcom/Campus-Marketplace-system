@@ -4,7 +4,7 @@
             <div class="max-w-screen-xl px-4 mx-auto py-3">
             <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 md:gap-8">
-                    <Link :href="brandUrl" class="shrink-0 flex items-center gap-3">
+                    <Link :href="brandUrl" prefetch class="shrink-0 flex items-center gap-3">
                         <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 font-bold dark:bg-emerald-900/40 dark:text-emerald-300">M</span>
                         <div>
                             <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ brandName }}</p>
@@ -14,7 +14,16 @@
 
                     <ul class="hidden lg:flex items-center justify-start gap-2 md:gap-3 py-1">
                         <li v-for="item in navItems" :key="item.label" class="shrink-0">
-                            <Link :href="item.href" class="inline-flex rounded-full px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors">
+                            <Link
+                                :href="item.href"
+                                :data="item.data || {}"
+                                :only="item.only"
+                                :preserve-state="item.preserveState ?? false"
+                                :preserve-scroll="item.preserveScroll ?? false"
+                                :replace="item.replace ?? false"
+                                prefetch
+                                class="inline-flex rounded-full px-3 py-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 dark:text-slate-300 dark:hover:text-slate-100 dark:hover:bg-slate-800 transition-colors"
+                            >
                                 {{ item.label }}
                             </Link>
                         </li>
@@ -31,18 +40,18 @@
                         <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20.354 15.354A9 9 0 0 1 8.646 3.646a9 9 0 1 0 11.708 11.708Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </button>
 
-                    <button
-                        type="button"
+                    <Link
+                        :href="route('saved-items.index')"
+                        prefetch
                         class="hidden sm:inline-flex items-center rounded-xl justify-center px-3 py-2.5 hover:bg-slate-100 text-sm font-medium leading-none text-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                        @click="$emit('cart-click')"
                     >
-                        <span class="sr-only">Cart</span>
+                        <span class="sr-only">Saved items</span>
                         <svg class="w-5 h-5 lg:me-1" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24">
-                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 4h1.5L9 16m0 0h8m-8 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm8 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm-8.5-3h9.25L19 7H7.312"/>
+                            <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m12 17.27-4.15 2.35 1.1-4.72L5.1 11.24l4.89-.42L12 6.3l2.01 4.52 4.89.42-3.85 3.66 1.1 4.72L12 17.27Z"/>
                         </svg>
-                        <span class="hidden sm:flex">My Cart</span>
-                        <span class="ms-2 rounded-full bg-emerald-500 px-2 py-0.5 text-xs font-semibold text-white">{{ cartCount }}</span>
-                    </button>
+                        <span class="hidden sm:flex">Saved</span>
+                        <span class="ms-2 rounded-full bg-emerald-500 px-2 py-0.5 text-xs font-semibold text-white">{{ savedCount }}</span>
+                    </Link>
 
                     <div class="hidden md:block">
                         <ProfileDropdown />
@@ -61,13 +70,24 @@
             <div v-if="isMobileMenuOpen" class="lg:hidden mt-3 rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
                 <ul class="space-y-1">
                     <li v-for="item in navItems" :key="`mobile-${item.label}`">
-                        <Link :href="item.href" class="block rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">{{ item.label }}</Link>
+                        <Link
+                            :href="item.href"
+                            :data="item.data || {}"
+                            :only="item.only"
+                            :preserve-state="item.preserveState ?? false"
+                            :preserve-scroll="item.preserveScroll ?? false"
+                            :replace="item.replace ?? false"
+                            prefetch
+                            class="block rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                        >
+                            {{ item.label }}
+                        </Link>
                     </li>
                 </ul>
 
                 <div class="mt-3 grid grid-cols-2 gap-2">
-                    <button type="button" class="rounded-xl bg-emerald-600 px-3 py-2.5 text-sm font-semibold text-white" @click="$emit('cart-click')">Cart ({{ cartCount }})</button>
-                    <Link :href="route('profile.edit')" class="rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">Profile</Link>
+                    <Link :href="route('saved-items.index')" prefetch class="rounded-xl bg-emerald-600 px-3 py-2.5 text-center text-sm font-semibold text-white">Saved ({{ savedCount }})</Link>
+                    <Link :href="route('profile.edit')" prefetch class="rounded-xl border border-slate-200 px-3 py-2.5 text-center text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200">Profile</Link>
                 </div>
             </div>
         </div>
@@ -101,13 +121,11 @@ defineProps({
             { label: 'Deals', href: '#' },
         ],
     },
-    cartCount: {
+    savedCount: {
         type: Number,
         default: 0,
     },
 });
-
-defineEmits(['cart-click']);
 
 const isMobileMenuOpen = ref(false);
 const isDark = ref(false);

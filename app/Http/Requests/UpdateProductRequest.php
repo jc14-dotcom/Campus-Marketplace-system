@@ -24,6 +24,8 @@ class UpdateProductRequest extends FormRequest
             'condition' => ['required', 'string', 'max:100'],
             'status' => ['required', Rule::in(['available', 'reserved', 'sold'])],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'images' => ['nullable', 'array', 'min:1', 'max:8'],
+            'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ];
     }
 }

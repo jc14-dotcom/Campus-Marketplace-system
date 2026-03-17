@@ -10,7 +10,7 @@
                 Usually replies in under 1 hour
             </div>
 
-            <div class="flex mt-4 gap-3 w-full">
+            <div v-if="showActions" class="flex mt-4 gap-3 w-full">
                 <button
                     type="button"
                     class="flex-1 inline-flex justify-center items-center text-white bg-emerald-600 hover:bg-emerald-700 focus:ring-4 focus:ring-emerald-300 shadow-xs font-medium leading-5 rounded-xl text-sm px-4 py-2.5 focus:outline-none"
@@ -35,6 +35,10 @@ defineProps({
     seller: {
         type: Object,
         required: true,
+    },
+    showActions: {
+        type: Boolean,
+        default: true,
     },
 });
 
