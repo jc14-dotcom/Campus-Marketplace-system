@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\MessageDeleted;
+use App\Events\MessageReactionUpdated;
 use App\Events\MessageSent;
 use App\Events\MessagesRead;
 use App\Events\UnreadMessagesCountUpdated;
@@ -516,6 +517,61 @@ class ChatController extends Controller
         ]);
     }
 
+    public function reactMessage(Request $request, Message $message): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+        $validated = $request->validate([
+            'emoji' => ['nullable', 'string', 'max:16'],
+        ]);
+
+        $conversation = Conversation::query()->findOrFail((int) $message->conversation_id);
+        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+        abort_unless($isParticipant, 403);
+
+        $emoji = trim((string) ($validated['emoji'] ?? ''));
+
+        if (
+            $emoji !== ''
+            && (int) ($message->reaction_user_id ?? 0) === $userId
+            && (string) ($message->reaction_emoji ?? '') === $emoji
+        ) {
+            $message->reaction_emoji = null;
+            $message->reaction_user_id = null;
+        } elseif ($emoji === '') {
+            if ((int) ($message->reaction_user_id ?? 0) === $userId) {
+                $message->reaction_emoji = null;
+                $message->reaction_user_id = null;
+            }
+        } else {
+            $message->reaction_emoji = $emoji;
+            $message->reaction_user_id = $userId;
+        }
+
+        $message->save();
+
+        $this->broadcastSafely(fn () => broadcast(new MessageReactionUpdated(
+            (int) $conversation->id,
+            (int) $message->id,
+            $message->reaction_emoji ? (string) $message->reaction_emoji : null,
+            $message->reaction_user_id ? (int) $message->reaction_user_id : null,
+        ))->toOthers());
+
+        $message = Message::query()
+            ->with([
+                'sender:id,name,avatar_path',
+                'attachments',
+                'replyTo' => fn ($query) => $query
+                    ->select(['id', 'conversation_id', 'sender_id', 'message'])
+                    ->with(['sender:id,name,avatar_path', 'attachments']),
+            ])
+            ->findOrFail((int) $message->id);
+
+        return response()->json([
+            'conversationId' => (int) $conversation->id,
+            'message' => $this->transformMessage($message, $userId),
+        ]);
+    }
+
     public function forwardMessage(Request $request, Message $message): JsonResponse
     {
         $userId = (int) $request->user()->id;
@@ -736,6 +792,19 @@ class ChatController extends Controller
             'status' => (int) $message->sender_id === $currentUserId
                 ? ($message->is_read ? 'Seen' : 'Delivered')
                 : 'Delivered',
+            'reactionEmoji' => (string) ($message->reaction_emoji ?? ''),
+            'reaction' => $message->reaction_emoji
+                ? [
+                    'emoji' => (string) $message->reaction_emoji,
+                    'userId' => (int) ($message->reaction_user_id ?? 0),
+                ]
+                : null,
+            'reactions' => $message->reaction_emoji
+                ? [[
+                    'emoji' => (string) $message->reaction_emoji,
+                    'userId' => (int) ($message->reaction_user_id ?? 0),
+                ]]
+                : [],
             'createdAt' => optional($message->created_at)->toIso8601String(),
             'avatar' => $message->sender?->avatar_url ?? '/images/avatar-default.svg',
             'attachments' => $message->attachments->map(fn (MessageAttachment $attachment) => [

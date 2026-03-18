@@ -16,6 +16,8 @@ class Message extends Model
         'sender_id',
         'message',
         'reply_to_message_id',
+        'reaction_emoji',
+        'reaction_user_id',
         'is_read',
     ];
 
@@ -46,5 +48,10 @@ class Message extends Model
     public function replies(): HasMany
     {
         return $this->hasMany(self::class, 'reply_to_message_id');
+    }
+
+    public function reactionUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reaction_user_id');
     }
 }

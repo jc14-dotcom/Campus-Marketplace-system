@@ -35,6 +35,19 @@ export const normalizeMessage = (message = {}) => ({
         }
         : null,
     status: String(message.status || 'Delivered'),
+    reactionEmoji: String(message.reactionEmoji || ''),
+    reaction: message.reaction
+        ? {
+            emoji: String(message.reaction.emoji || ''),
+            userId: Number(message.reaction.userId || 0),
+        }
+        : null,
+    reactions: Array.isArray(message.reactions)
+        ? message.reactions.map((reaction) => ({
+            emoji: String(reaction?.emoji || ''),
+            userId: Number(reaction?.userId || 0),
+        }))
+        : [],
     createdAt: String(message.createdAt || new Date().toISOString()),
     avatar: String(message.avatar || '/images/avatar-default.svg'),
     attachments: Array.isArray(message.attachments)

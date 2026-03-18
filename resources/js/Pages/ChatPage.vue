@@ -268,6 +268,16 @@ const mergeMessages = (existingMessages, incomingMessages, prepend = false) => {
 	return Array.from(map.values()).sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 };
 
+const mergeServerMessage = (conversation, rawMessage) => {
+	if (!conversation) {
+		return null;
+	}
+
+	const normalized = normalizeMessage(rawMessage || {});
+	conversation.messages = mergeMessages(conversation.messages || [], [normalized]);
+	return normalized;
+};
+
 const loadConversationMessages = async (conversationId, { beforeMessageId = null, prepend = false } = {}) => {
 	const id = Number(conversationId || 0);
 	if (!id || loadingOlderByConversation.value[String(id)]) {
@@ -418,6 +428,40 @@ const handleMessageDeleted = (eventPayload) => {
 	refreshConversationPreview(conversation);
 };
 
+const handleMessageReactionUpdated = (eventPayload) => {
+	const conversationId = Number(eventPayload?.conversationId || 0);
+	const messageId = Number(eventPayload?.messageId || 0);
+	if (!conversationId || !messageId) {
+		return;
+	}
+
+	const conversation = findConversation(conversationId);
+	if (!conversation) {
+		return;
+	}
+
+	const message = conversation.messages.find((item) => Number(item.id) === messageId);
+	if (!message) {
+		return;
+	}
+
+	const emoji = String(eventPayload?.reactionEmoji || '').trim();
+	const userId = Number(eventPayload?.reactionUserId || 0);
+	message.reactionEmoji = emoji;
+	message.reaction = emoji
+		? {
+			emoji,
+			userId,
+		}
+		: null;
+	message.reactions = emoji
+		? [{
+			emoji,
+			userId,
+		}]
+		: [];
+};
+
 const applyTypingState = (conversationId, userName, isTyping) => {
 	const key = String(conversationId);
 
@@ -465,6 +509,7 @@ const syncRealtimeSubscriptions = (conversations) => {
 				.listen('.message.sent', handleIncomingMessage)
 				.listen('.messages.read', handleMessagesRead)
 				.listen('.message.deleted', handleMessageDeleted)
+				.listen('.message.reaction-updated', handleMessageReactionUpdated)
 				.listenForWhisper('typing', (payload) => {
 					if (Number(payload?.userId || 0) === Number(props.currentUserId)) {
 						return;
@@ -584,11 +629,12 @@ const handleSend = ({ conversationId, text, attachments, replyToMessageId, reply
 			return;
 		}
 
-		target.id = Number(data?.message?.id || target.id);
-		target.createdAt = data?.message?.createdAt || target.createdAt;
-		target.attachments = data?.message?.attachments || target.attachments;
-		target.status = 'Sent';
-		target.pendingFiles = [];
+		const persistedMessage = normalizeMessage(data?.message || {});
+		Object.assign(target, {
+			...persistedMessage,
+			status: 'Sent',
+			pendingFiles: [],
+		});
 		refreshConversationPreview(conversation);
 
 		setTimeout(() => {
@@ -648,13 +694,23 @@ const handleRetryMessage = ({ conversationId, messageId }) => {
 			'Content-Type': 'multipart/form-data',
 		},
 	}).then(({ data }) => {
-		message.id = Number(data?.message?.id || message.id);
-		message.createdAt = data?.message?.createdAt || message.createdAt;
-		message.attachments = data?.message?.attachments || message.attachments;
-		message.status = String(data?.status || 'Delivered');
-		message.pendingFiles = [];
+		const persistedMessage = normalizeMessage(data?.message || {});
+		Object.assign(message, {
+			...persistedMessage,
+			status: 'Sent',
+			pendingFiles: [],
+		});
 		refreshConversationPreview(conversation);
 		moveConversationToTop(conversationId);
+
+		setTimeout(() => {
+			const persisted = conversation.messages.find((item) => item.id === message.id);
+			if (!persisted || persisted.status === 'Seen') {
+				return;
+			}
+
+			persisted.status = String(data?.status || 'Delivered');
+		}, 260);
 	}).catch((error) => {
 		message.status = 'Failed';
 
@@ -834,7 +890,7 @@ const handleTypingStop = (conversationId) => {
 	});
 };
 
-const handleMessageAction = ({ action, conversationId, message }) => {
+const handleMessageAction = ({ action, conversationId, message, emoji }) => {
 	if (!action || !message) {
 		return;
 	}
@@ -865,6 +921,47 @@ const handleMessageAction = ({ action, conversationId, message }) => {
 				detail: {
 					type: 'success',
 					message: 'Message copied to clipboard.',
+					timeout: 2200,
+				},
+			}));
+		});
+		return;
+	}
+
+	if (action === 'react') {
+		const targetConversation = findConversation(Number(conversationId || 0));
+		if (!targetConversation) {
+			return;
+		}
+
+		const reaction = String(emoji || '👍').trim();
+		const targetMessageId = Number(message.id || 0);
+		const targetMessage = targetConversation.messages.find((item) => Number(item.id) === targetMessageId);
+		if (!targetMessage || !reaction) {
+			return;
+		}
+
+		// Optimistic toggle while request is in flight.
+		const previousReaction = String(targetMessage.reactionEmoji || '').trim();
+		targetMessage.reactionEmoji = previousReaction === reaction ? '' : reaction;
+
+		window.axios.post(route('chat.messages.react', targetMessageId), {
+			emoji: reaction,
+		}).then(({ data }) => {
+			const payloadMessage = normalizeMessage(data?.message || {});
+			const index = targetConversation.messages.findIndex((item) => Number(item.id) === Number(payloadMessage.id));
+			if (index >= 0) {
+				targetConversation.messages[index] = {
+					...targetConversation.messages[index],
+					...payloadMessage,
+				};
+			}
+		}).catch(() => {
+			targetMessage.reactionEmoji = previousReaction;
+			window.dispatchEvent(new CustomEvent('app:toast', {
+				detail: {
+					type: 'error',
+					message: 'Unable to update reaction right now.',
 					timeout: 2200,
 				},
 			}));
@@ -935,7 +1032,7 @@ const confirmForwardMessage = async () => {
 				continue;
 			}
 
-			targetConversation.messages = mergeMessages(targetConversation.messages || [], [normalizeMessage(data?.message || {})]);
+			mergeServerMessage(targetConversation, data?.message || {});
 			refreshConversationPreview(targetConversation);
 			moveConversationToTop(targetConversation.id);
 		}

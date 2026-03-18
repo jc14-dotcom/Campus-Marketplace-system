@@ -597,11 +597,12 @@ const handleRetryMessage = (messageId) => {
 	});
 };
 
-const handleMessageAction = ({ action, message }) => {
+const handleMessageAction = ({ action, message, emoji }) => {
 	emit('message-action', {
 		action,
 		conversationId: selectedConversationId.value,
 		message,
+		emoji,
 	});
 };
 

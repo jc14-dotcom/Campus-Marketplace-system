@@ -33,6 +33,8 @@ class MessageSent implements ShouldBroadcastNow
 
     public function broadcastWith(): array
     {
+        $repliedMessage = $this->message->replyTo;
+
         return [
             'conversationId' => (int) $this->conversation->id,
             'message' => [
@@ -40,7 +42,30 @@ class MessageSent implements ShouldBroadcastNow
                 'senderId' => (int) $this->message->sender_id,
                 'senderName' => $this->message->sender?->name ?? 'User',
                 'text' => $this->message->message,
+                'replyToMessageId' => $this->message->reply_to_message_id ? (int) $this->message->reply_to_message_id : null,
+                'repliedMessage' => $repliedMessage
+                    ? [
+                        'id' => (int) $repliedMessage->id,
+                        'senderId' => (int) $repliedMessage->sender_id,
+                        'senderName' => $repliedMessage->sender?->name ?? 'User',
+                        'text' => (string) ($repliedMessage->message ?? ''),
+                        'hasAttachments' => $repliedMessage->attachments->isNotEmpty(),
+                    ]
+                    : null,
                 'status' => 'Delivered',
+                'reactionEmoji' => (string) ($this->message->reaction_emoji ?? ''),
+                'reaction' => $this->message->reaction_emoji
+                    ? [
+                        'emoji' => (string) $this->message->reaction_emoji,
+                        'userId' => (int) ($this->message->reaction_user_id ?? 0),
+                    ]
+                    : null,
+                'reactions' => $this->message->reaction_emoji
+                    ? [[
+                        'emoji' => (string) $this->message->reaction_emoji,
+                        'userId' => (int) ($this->message->reaction_user_id ?? 0),
+                    ]]
+                    : [],
                 'createdAt' => optional($this->message->created_at)->toIso8601String(),
                 'avatar' => $this->message->sender?->avatar_url ?? '/images/avatar-default.svg',
                 'attachments' => $this->message->attachments->map(fn ($attachment) => [

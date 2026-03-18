@@ -40,6 +40,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/chat/conversations/{conversation}', [ChatController::class, 'destroyConversation'])->name('chat.conversations.destroy');
 
     Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send');
+    Route::post('/chat/messages/{message}/react', [ChatController::class, 'reactMessage'])->name('chat.messages.react');
     Route::post('/chat/messages/{message}/forward', [ChatController::class, 'forwardMessage'])->name('chat.messages.forward');
     Route::post('/chat/messages/{message}/report', [ChatController::class, 'reportMessage'])->name('chat.messages.report');
     Route::delete('/chat/messages/{message}', [ChatController::class, 'destroyMessage'])->name('chat.messages.destroy');

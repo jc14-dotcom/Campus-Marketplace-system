@@ -49,7 +49,7 @@
 
                     <div class="flex items-center gap-2" :class="isMine ? 'flex-row-reverse' : 'flex-row'">
                         <div
-                            class="inline-block max-w-full px-4 py-3 text-sm shadow-sm"
+                            class="relative inline-block max-w-full px-4 py-3 text-sm shadow-sm"
                             :class="bubbleClass"
                         >
                             <p v-if="message.text" class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-5">{{ message.text }}</p>
@@ -75,21 +75,76 @@
                                     </a>
                                 </div>
                             </div>
+
+                            <span
+                                v-if="reactionEmoji"
+                                class="absolute -bottom-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-slate-200 bg-white px-1 text-xs shadow-sm dark:border-slate-700 dark:bg-slate-900"
+                                :class="isMine ? '-right-1.5' : '-left-1.5'"
+                            >
+                                {{ reactionEmoji }}
+                            </span>
                         </div>
 
-                        <div class="relative shrink-0">
-                            <button
-                                ref="actionButtonRef"
-                                type="button"
-                                class="list-none cursor-pointer rounded-lg p-1.5 text-slate-400 opacity-0 transition duration-150 hover:bg-slate-100 hover:text-slate-600 group-hover:opacity-100 dark:hover:bg-slate-800"
-                                :class="menuOpen ? 'opacity-100' : ''"
-                                @click.stop="toggleMenu"
+                        <div class="relative flex shrink-0 items-center gap-1 transition duration-150" :class="menuOpen || emojiPickerOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'">
+                            <div
+                                v-if="emojiPickerOpen"
+                                ref="emojiPickerRef"
+                                class="absolute bottom-full z-30 mb-2 rounded-full border border-slate-200 bg-white px-1.5 py-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                                :class="isMine ? 'right-0' : 'left-0'"
                             >
-                                <span class="sr-only">Message actions</span>
+                                <div class="flex items-center gap-1">
+                                    <button
+                                        v-for="emoji in quickEmojis"
+                                        :key="emoji"
+                                        type="button"
+                                        class="rounded-full px-1.5 py-0.5 text-base transition hover:scale-110"
+                                        @click.stop="selectEmoji(emoji)"
+                                    >
+                                        <span class="sr-only">React with {{ emoji }}</span>
+                                        {{ emoji }}
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                class="list-none cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+                                @click.stop="emitAction('reply')"
+                            >
+                                <span class="sr-only">Quick reply</span>
                                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                    <path d="M12 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z" fill="currentColor"/>
+                                    <path d="M10 7 4 12l6 5m-5-5h12a4 4 0 0 1 4 4v1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
                                 </svg>
                             </button>
+
+                            <button
+                                ref="emojiButtonRef"
+                                type="button"
+                                class="list-none cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+                                @click.stop="toggleEmojiPicker"
+                            >
+                                <span class="sr-only">Quick emoji</span>
+                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
+                                    <path d="M8.5 14.5a4.2 4.2 0 0 0 7 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                                    <circle cx="9" cy="10" r="1" fill="currentColor"/>
+                                    <circle cx="15" cy="10" r="1" fill="currentColor"/>
+                                </svg>
+                            </button>
+
+                            <div class="relative">
+                                <button
+                                    ref="actionButtonRef"
+                                    type="button"
+                                    class="list-none cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+                                    @click.stop="toggleMenu"
+                                >
+                                    <span class="sr-only">Message actions</span>
+                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M12 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z" fill="currentColor"/>
+                                    </svg>
+                                </button>
+                            </div>
                         </div>
                     </div>
 
@@ -101,7 +156,7 @@
                     </span>
                 </div>
 
-                <div v-if="isLatest && isMine" class="mt-1 pr-10 text-right">
+                <div v-if="isLatest && isMine" class="mt-0.5 text-right">
                     <p class="text-[11px] text-slate-400 dark:text-slate-500">{{ latestStatusLabel }}</p>
                     <button
                         v-if="latestStatusLabel === 'Failed to send'"
@@ -114,14 +169,6 @@
                 </div>
             </div>
 
-            <div v-if="isMine" class="h-8 w-8 shrink-0">
-                <img
-                    v-if="isGroupEnd"
-                    class="h-8 w-8 rounded-full"
-                    :src="message.avatar || fallbackAvatar"
-                    :alt="`${message.senderName} avatar`"
-                >
-            </div>
         </article>
     </div>
 
@@ -181,9 +228,13 @@ const props = defineProps({
 
 const emit = defineEmits(['action', 'retry']);
 const actionButtonRef = ref(null);
+const emojiButtonRef = ref(null);
 const menuRef = ref(null);
+const emojiPickerRef = ref(null);
 const menuOpen = ref(false);
+const emojiPickerOpen = ref(false);
 const menuStyle = ref({ top: '0px', left: '0px' });
+const quickEmojis = ['❤️', '😂', '😮', '😢', '😡', '👍'];
 
 const isMine = computed(() => String(props.message.senderId) === String(props.currentUserId));
 
@@ -207,9 +258,11 @@ const repliedLabel = computed(() => {
     const senderId = String(props.message.senderId);
     const repliedId = String(props.message.repliedMessage.senderId);
     const myId = String(props.currentUserId);
+    const repliedName = String(props.message.repliedMessage.senderName || '').trim().toLowerCase();
+    const isReplyToSelf = (repliedId === myId) || (senderId === myId && repliedName === 'you');
 
     if (senderId === myId) {
-        if (repliedId === myId) {
+        if (isReplyToSelf) {
             return 'You replied to yourself';
         }
 
@@ -221,7 +274,7 @@ const repliedLabel = computed(() => {
     }
 
     if (senderId === repliedId) {
-        return `${props.message.senderName} replied to themselves`;
+        return `${props.message.senderName} replied to themself`;
     }
 
     return `${props.message.senderName} replied to ${props.message.repliedMessage.senderName}`;
@@ -243,6 +296,22 @@ const repliedExcerpt = computed(() => {
     }
 
     return replied.hasAttachments ? 'Attachment' : 'Message';
+});
+
+const reactionEmoji = computed(() => {
+    const direct = String(props.message.reactionEmoji || '').trim();
+    if (direct) {
+        return direct;
+    }
+
+    const nested = String(props.message.reaction?.emoji || '').trim();
+    if (nested) {
+        return nested;
+    }
+
+    const list = Array.isArray(props.message.reactions) ? props.message.reactions : [];
+    const first = String(list[0]?.emoji || '').trim();
+    return first;
 });
 
 const formattedTime = computed(() => {
@@ -329,13 +398,19 @@ const latestStatusLabel = computed(() => {
     return status;
 });
 
-const emitAction = (action) => {
+const emitAction = (action, meta = {}) => {
     emit('action', {
         action,
         message: props.message,
+        ...meta,
     });
 
+    closeEmojiPicker();
     closeMenu();
+};
+
+const selectEmoji = (emoji) => {
+    emitAction('react', { emoji });
 };
 
 const positionMenu = async () => {
@@ -372,12 +447,31 @@ const positionMenu = async () => {
 };
 
 const openMenu = async () => {
+    closeEmojiPicker();
     menuOpen.value = true;
     await positionMenu();
 };
 
 const closeMenu = () => {
     menuOpen.value = false;
+};
+
+const openEmojiPicker = () => {
+    closeMenu();
+    emojiPickerOpen.value = true;
+};
+
+const closeEmojiPicker = () => {
+    emojiPickerOpen.value = false;
+};
+
+const toggleEmojiPicker = () => {
+    if (emojiPickerOpen.value) {
+        closeEmojiPicker();
+        return;
+    }
+
+    openEmojiPicker();
 };
 
 const toggleMenu = async () => {
@@ -391,19 +485,23 @@ const toggleMenu = async () => {
 
 const onDocumentMouseDown = (event) => {
     const target = event.target;
-    if (!menuOpen.value) {
-        return;
+    const inMenu = Boolean(menuRef.value?.contains(target));
+    const onMenuButton = Boolean(actionButtonRef.value?.contains(target));
+    const inEmojiPicker = Boolean(emojiPickerRef.value?.contains(target));
+    const onEmojiButton = Boolean(emojiButtonRef.value?.contains(target));
+
+    if (menuOpen.value && !inMenu && !onMenuButton) {
+        closeMenu();
     }
 
-    if (menuRef.value?.contains(target) || actionButtonRef.value?.contains(target)) {
-        return;
+    if (emojiPickerOpen.value && !inEmojiPicker && !onEmojiButton) {
+        closeEmojiPicker();
     }
-
-    closeMenu();
 };
 
 const onEscape = (event) => {
     if (event.key === 'Escape') {
+        closeEmojiPicker();
         closeMenu();
     }
 };
