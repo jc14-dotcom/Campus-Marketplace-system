@@ -46,14 +46,18 @@
 			<div v-else-if="!activeMessages.length" class="p-10 text-center text-sm text-slate-500 dark:text-slate-400">{{ emptyMessage }}</div>
 
 			<div class="relative">
-				<div ref="messagesContainer" class="space-y-4 p-4 h-[56vh] overflow-auto bg-slate-50/60 dark:bg-slate-950/40 md:h-[62vh]" @scroll="handleScroll">
+				<div ref="messagesContainer" class="flex flex-col p-4 h-[56vh] overflow-auto bg-slate-50/60 dark:bg-slate-950/40 md:h-[62vh]" @scroll="handleScroll">
 					<p v-if="isLoadingOlder" class="text-center text-xs text-slate-500 dark:text-slate-400">Loading older messages...</p>
 
 					<ChatBubble
-						v-for="message in activeMessages"
+						v-for="(message, index) in activeMessages"
 						:key="message.id"
 						:message="message"
 						:current-user-id="currentUserId"
+						:is-group-start="isGroupStart(index)"
+						:is-group-end="isGroupEnd(index)"
+						:show-time-divider="showTimeDivider(index)"
+						:is-latest="index === (activeMessages.length - 1)"
 						@action="handleMessageAction"
 						@retry="handleRetryMessage"
 					/>
@@ -326,6 +330,61 @@ const composerPlaceholder = computed(() => {
 	return 'Type a message...';
 });
 const activeMessages = computed(() => activeConversation.value?.messages || []);
+const MESSAGE_GROUP_GAP_MS = 10 * 60 * 1000;
+const TIME_DIVIDER_GAP_MS = 60 * 60 * 1000;
+
+const messageAt = (index) => activeMessages.value[index] || null;
+
+const isGroupStart = (index) => {
+	const current = messageAt(index);
+	const prev = messageAt(index - 1);
+
+	if (!current || !prev) {
+		return true;
+	}
+
+	if (String(current.senderId) !== String(prev.senderId)) {
+		return true;
+	}
+
+	const currentTime = new Date(current.createdAt || 0).getTime();
+	const prevTime = new Date(prev.createdAt || 0).getTime();
+    return (currentTime - prevTime) > MESSAGE_GROUP_GAP_MS;
+};
+
+const isGroupEnd = (index) => {
+	const current = messageAt(index);
+	const next = messageAt(index + 1);
+
+	if (!current || !next) {
+		return true;
+	}
+
+	if (String(current.senderId) !== String(next.senderId)) {
+		return true;
+	}
+
+	const currentTime = new Date(current.createdAt || 0).getTime();
+	const nextTime = new Date(next.createdAt || 0).getTime();
+	return (nextTime - currentTime) > MESSAGE_GROUP_GAP_MS;
+};
+
+const showTimeDivider = (index) => {
+	if (index <= 0) {
+		return false;
+	}
+
+	const current = messageAt(index);
+	const prev = messageAt(index - 1);
+	if (!current || !prev) {
+		return false;
+	}
+
+	const currentTime = new Date(current.createdAt || 0).getTime();
+	const prevTime = new Date(prev.createdAt || 0).getTime();
+	return (currentTime - prevTime) > TIME_DIVIDER_GAP_MS;
+};
+
 const conversationAttachments = computed(() => {
 	return activeMessages.value.flatMap((message) => Array.isArray(message.attachments) ? message.attachments : []);
 });

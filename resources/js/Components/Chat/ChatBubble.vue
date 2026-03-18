@@ -1,109 +1,129 @@
 <template>
-    <article class="flex items-end gap-2.5" :class="isMine ? 'justify-end' : 'justify-start'">
-        <img
-            v-if="!isMine"
-            class="w-8 h-8 rounded-full"
-            :src="message.avatar || fallbackAvatar"
-            :alt="`${message.senderName} avatar`"
-        >
+    <div class="w-full" :class="isGroupStart ? 'mt-4' : 'mt-1'">
+        <div v-if="showTimeDivider" class="my-4 flex justify-center">
+            <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500">{{ formattedDividerTime }}</span>
+        </div>
 
-        <div class="max-w-[75%]">
-            <div class="mb-1 flex items-center gap-2" :class="isMine ? 'justify-end' : 'justify-start'">
-                <span class="text-xs text-slate-500 dark:text-slate-400">{{ message.senderName }}</span>
-                <span class="text-xs text-slate-400 dark:text-slate-500">{{ formattedTime }}</span>
+        <article class="group flex items-end gap-2.5" :class="isMine ? 'justify-end' : 'justify-start'">
+            <div v-if="!isMine" class="h-8 w-8 shrink-0">
+                <img
+                    v-if="isGroupEnd"
+                    class="h-8 w-8 rounded-full"
+                    :src="message.avatar || fallbackAvatar"
+                    :alt="`${message.senderName} avatar`"
+                >
             </div>
 
-            <div
-                v-if="message.repliedMessage"
-                class="mb-1 flex items-center gap-1.5 text-[11px]"
-                :class="isMine ? 'justify-end text-emerald-200/90 dark:text-emerald-300/90' : 'justify-start text-slate-500 dark:text-slate-400'"
-            >
-                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M10 7 4 12l6 5m-5-5h12a4 4 0 0 1 4 4v1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-                <span>{{ repliedLabel }}</span>
-            </div>
+            <div class="max-w-[75%]">
+                <div
+                    v-if="message.repliedMessage"
+                    class="mb-1 flex items-center gap-1.5 text-[11px]"
+                    :class="isMine ? 'justify-end text-emerald-200/90 dark:text-emerald-300/90' : 'justify-start text-slate-500 dark:text-slate-400'"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M10 7 4 12l6 5m-5-5h12a4 4 0 0 1 4 4v1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>{{ repliedLabel }}</span>
+                </div>
 
-            <div class="flex items-start gap-2" :class="isMine ? 'justify-end flex-row-reverse' : 'justify-start'">
-                <div class="max-w-full">
-                    <div v-if="message.repliedMessage" class="mb-1.5 flex" :class="isMine ? 'justify-end' : 'justify-start'">
-                        <div
-                            class="inline-block w-auto max-w-[85%] px-3 py-2 text-left shadow-sm"
-                            :class="isMine
-                                ? 'rounded-2xl rounded-br-md bg-emerald-700/35 text-emerald-50/95 ring-1 ring-emerald-300/20'
-                                : 'rounded-2xl rounded-bl-md bg-slate-100 text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800/85 dark:text-slate-200 dark:ring-slate-700'"
-                        >
-                            <p class="whitespace-normal break-words text-xs leading-4" :class="isMine ? 'text-emerald-50/90' : 'text-slate-600 dark:text-slate-300'">
-                                {{ repliedExcerpt }}
-                            </p>
-                        </div>
-                    </div>
-
+                <div v-if="message.repliedMessage" class="mb-1.5 flex max-w-full" :class="isMine ? 'justify-end' : 'justify-start'">
                     <div
-                        class="inline-block max-w-full rounded-2xl px-4 py-3 text-sm shadow-sm"
-                        :class="isMine ? 'bg-emerald-600 text-white rounded-br-sm' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-bl-sm'"
+                        class="inline-block w-max max-w-full px-3 py-2 text-left shadow-sm"
+                        :class="isMine
+                            ? 'rounded-2xl rounded-br-md bg-emerald-700/35 text-emerald-50/95 ring-1 ring-emerald-300/20'
+                            : 'rounded-2xl rounded-bl-md bg-slate-100 text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800/85 dark:text-slate-200 dark:ring-slate-700'"
                     >
-                        <p v-if="message.text">{{ message.text }}</p>
-
-                        <div v-if="message.attachments?.length" class="mt-2 space-y-2">
-                            <div v-for="attachment in message.attachments" :key="attachment.id" class="rounded-lg border px-2.5 py-2" :class="isMine ? 'border-emerald-300/40 bg-emerald-500/10' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50'">
-                                <img
-                                    v-if="attachment.isImage"
-                                    :src="attachment.url"
-                                    :alt="attachment.name"
-                                    class="max-h-52 w-full rounded-md object-cover"
-                                    loading="lazy"
-                                >
-                                <a
-                                    v-else
-                                    :href="attachment.url"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    class="inline-flex items-center gap-2 text-xs font-medium underline"
-                                >
-                                    <span>{{ attachment.name }}</span>
-                                    <span class="opacity-70">{{ attachment.sizeKb }} KB</span>
-                                </a>
-                            </div>
-                        </div>
+                        <p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs leading-4" :class="isMine ? 'text-emerald-50/90' : 'text-slate-600 dark:text-slate-300'">
+                            {{ repliedExcerpt }}
+                        </p>
                     </div>
                 </div>
 
-                <div class="relative">
-                    <button
-                        ref="actionButtonRef"
-                        type="button"
-                        class="list-none cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
-                        @click.stop="toggleMenu"
+                <div class="flex items-center gap-2" :class="isMine ? 'justify-end' : 'justify-start'">
+                    <span
+                        v-if="isMine"
+                        class="text-[10px] text-slate-400 opacity-0 transition-opacity duration-150 group-hover:opacity-100 dark:text-slate-500"
                     >
-                        <span class="sr-only">Message actions</span>
-                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M12 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z" fill="currentColor"/>
-                        </svg>
+                        {{ formattedTime }}
+                    </span>
+
+                    <div class="flex items-center gap-2" :class="isMine ? 'flex-row-reverse' : 'flex-row'">
+                        <div
+                            class="inline-block max-w-full px-4 py-3 text-sm shadow-sm"
+                            :class="bubbleClass"
+                        >
+                            <p v-if="message.text" class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-5">{{ message.text }}</p>
+
+                            <div v-if="message.attachments?.length" class="mt-2 space-y-2">
+                                <div v-for="attachment in message.attachments" :key="attachment.id" class="rounded-lg border px-2.5 py-2" :class="isMine ? 'border-emerald-300/40 bg-emerald-500/10' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50'">
+                                    <img
+                                        v-if="attachment.isImage"
+                                        :src="attachment.url"
+                                        :alt="attachment.name"
+                                        class="max-h-52 w-full rounded-md object-cover"
+                                        loading="lazy"
+                                    >
+                                    <a
+                                        v-else
+                                        :href="attachment.url"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-2 text-xs font-medium underline"
+                                    >
+                                        <span>{{ attachment.name }}</span>
+                                        <span class="opacity-70">{{ attachment.sizeKb }} KB</span>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="relative shrink-0">
+                            <button
+                                ref="actionButtonRef"
+                                type="button"
+                                class="list-none cursor-pointer rounded-lg p-1.5 text-slate-400 opacity-0 transition duration-150 hover:bg-slate-100 hover:text-slate-600 group-hover:opacity-100 dark:hover:bg-slate-800"
+                                :class="menuOpen ? 'opacity-100' : ''"
+                                @click.stop="toggleMenu"
+                            >
+                                <span class="sr-only">Message actions</span>
+                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M12 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Zm0 5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z" fill="currentColor"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <span
+                        v-if="!isMine"
+                        class="text-[10px] text-slate-400 opacity-0 transition-opacity duration-150 group-hover:opacity-100 dark:text-slate-500"
+                    >
+                        {{ formattedTime }}
+                    </span>
+                </div>
+
+                <div v-if="isLatest && isMine" class="mt-1 pr-10 text-right">
+                    <p class="text-[11px] text-slate-400 dark:text-slate-500">{{ latestStatusLabel }}</p>
+                    <button
+                        v-if="latestStatusLabel === 'Failed to send'"
+                        type="button"
+                        class="mt-1 rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-300"
+                        @click="emit('retry', message.id)"
+                    >
+                        Retry
                     </button>
                 </div>
             </div>
 
-            <div class="mt-1 flex items-center gap-2" :class="isMine ? 'justify-end' : 'justify-start'">
-                <p class="text-xs text-slate-400 dark:text-slate-500">{{ normalizeStatus(message.status) }}</p>
-                <button
-                    v-if="isMine && normalizeStatus(message.status) === 'Failed to send'"
-                    type="button"
-                    class="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-300"
-                    @click="emit('retry', message.id)"
+            <div v-if="isMine" class="h-8 w-8 shrink-0">
+                <img
+                    v-if="isGroupEnd"
+                    class="h-8 w-8 rounded-full"
+                    :src="message.avatar || fallbackAvatar"
+                    :alt="`${message.senderName} avatar`"
                 >
-                    Retry
-                </button>
             </div>
-        </div>
-
-        <img
-            v-if="isMine"
-            class="w-8 h-8 rounded-full"
-            :src="message.avatar || fallbackAvatar"
-            :alt="`${message.senderName} avatar`"
-        >
-    </article>
+        </article>
+    </div>
 
     <Teleport to="body">
         <div
@@ -133,6 +153,22 @@ const props = defineProps({
         type: [Number, String],
         required: true,
     },
+    isGroupStart: {
+        type: Boolean,
+        default: true,
+    },
+    isGroupEnd: {
+        type: Boolean,
+        default: true,
+    },
+    showTimeDivider: {
+        type: Boolean,
+        default: false,
+    },
+    isLatest: {
+        type: Boolean,
+        default: false,
+    },
     fallbackAvatar: {
         type: String,
         default: '/images/avatar-default.svg',
@@ -142,6 +178,7 @@ const props = defineProps({
         default: 'en-US',
     },
 });
+
 const emit = defineEmits(['action', 'retry']);
 const actionButtonRef = ref(null);
 const menuRef = ref(null);
@@ -150,13 +187,41 @@ const menuStyle = ref({ top: '0px', left: '0px' });
 
 const isMine = computed(() => String(props.message.senderId) === String(props.currentUserId));
 
+const bubbleClass = computed(() => {
+    if (isMine.value) {
+        return props.isGroupEnd
+            ? 'rounded-2xl rounded-br-sm bg-emerald-600 text-white'
+            : 'rounded-2xl rounded-br-md bg-emerald-600 text-white';
+    }
+
+    return props.isGroupEnd
+        ? 'rounded-2xl rounded-bl-sm border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+        : 'rounded-2xl rounded-bl-md border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
+});
+
 const repliedLabel = computed(() => {
     if (!props.message.repliedMessage) {
         return '';
     }
 
-    if (isMine.value) {
+    const senderId = String(props.message.senderId);
+    const repliedId = String(props.message.repliedMessage.senderId);
+    const myId = String(props.currentUserId);
+
+    if (senderId === myId) {
+        if (repliedId === myId) {
+            return 'You replied to yourself';
+        }
+
         return `You replied to ${props.message.repliedMessage.senderName}`;
+    }
+
+    if (repliedId === myId) {
+        return `${props.message.senderName} replied to you`;
+    }
+
+    if (senderId === repliedId) {
+        return `${props.message.senderName} replied to themselves`;
     }
 
     return `${props.message.senderName} replied to ${props.message.repliedMessage.senderName}`;
@@ -192,15 +257,77 @@ const formattedTime = computed(() => {
     }).format(date);
 });
 
-const normalizeStatus = (value) => {
-    const status = String(value || 'Delivered');
+const formattedDividerTime = computed(() => {
+    if (!props.message.createdAt) {
+        return '';
+    }
 
-    if (status === 'Failed') {
+    const date = new Date(props.message.createdAt);
+    return new Intl.DateTimeFormat(props.timeLocale, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(date);
+});
+
+const messageAgeLabel = computed(() => {
+    if (!props.message.createdAt) {
+        return 'just now';
+    }
+
+    const now = Date.now();
+    const at = new Date(props.message.createdAt).getTime();
+    const diff = Math.max(0, now - at);
+    const minute = 60 * 1000;
+    const hour = 60 * minute;
+    const day = 24 * hour;
+
+    if (diff < minute) {
+        return 'just now';
+    }
+
+    if (diff < hour) {
+        return `${Math.floor(diff / minute)}m ago`;
+    }
+
+    if (diff < day) {
+        return `${Math.floor(diff / hour)}h ago`;
+    }
+
+    return `${Math.floor(diff / day)}d ago`;
+});
+
+const normalizeStatus = (value) => {
+    const raw = String(value || 'Delivered').trim().toLowerCase();
+
+    if (raw === 'failed') {
         return 'Failed to send';
     }
 
-    return status;
+    if (raw === 'sent') {
+        return 'Sent';
+    }
+
+    if (raw === 'seen' || raw === 'read') {
+        return 'Seen';
+    }
+
+    if (raw === 'delivered') {
+        return 'Delivered';
+    }
+
+    return String(value || 'Delivered');
 };
+
+const latestStatusLabel = computed(() => {
+    const status = normalizeStatus(props.message.status);
+    if (status === 'Sent') {
+        return `Sent ${messageAgeLabel.value}`;
+    }
+
+    return status;
+});
 
 const emitAction = (action) => {
     emit('action', {
