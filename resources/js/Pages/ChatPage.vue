@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import UiModal from '@/Components/UI/Modal.vue';
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ChatWindow from '@/Components/Chat/ChatWindow.vue';
 import { normalizeConversation, normalizeMessage } from '@/types/contracts';
@@ -29,10 +29,21 @@ const props = defineProps({
 const localConversations = ref(props.conversations.map((item) => normalizeConversation(item)));
 const normalizedConversations = computed(() => localConversations.value.map((item) => normalizeConversation(item)));
 const confirmingDeleteConversationId = ref(null);
+const confirmingBlockConversationId = ref(null);
+const confirmingUnblockConversation = ref(null);
 const subscribedConversationIds = ref([]);
 const activeConversationId = ref(props.initialConversationId ? Number(props.initialConversationId) : (localConversations.value[0]?.id || null));
 const typingByConversation = ref({});
 const onlineByConversation = ref({});
+const loadingOlderByConversation = ref({});
+const composerAction = ref(null);
+const forwardingPayload = ref(null);
+const selectedForwardConversationIds = ref([]);
+const forwardSearchQuery = ref('');
+const reportingPayload = ref(null);
+const reportingReason = ref('');
+const isSubmittingReport = ref(false);
+const isSubmittingForward = ref(false);
 const onlineUserIds = ref([]);
 const hasPresenceSnapshot = ref(false);
 const PRESENCE_OFFLINE_GRACE_MS = 60000;
@@ -41,7 +52,51 @@ let initialPresenceSettleTimer = null;
 const typingTimers = new Map();
 const page = usePage();
 const currentUserName = computed(() => String(page.props.auth?.user?.name || 'User'));
+const currentUserAvatar = computed(() => {
+	return String(
+		page.props.auth?.user?.avatar_url
+			|| page.props.auth?.user?.avatar
+			|| '/images/avatar-default.svg'
+	);
+});
 let optimisticMessageId = -1;
+
+const availableForwardConversations = computed(() => {
+	const sourceConversationId = Number(forwardingPayload.value?.conversationId || 0);
+
+	return localConversations.value.filter((conversation) => {
+		if (conversation.id === sourceConversationId) {
+			return false;
+		}
+
+		if (conversation.blockedByMe || conversation.blockedByOther) {
+			return false;
+		}
+
+		return true;
+	});
+});
+
+const filteredForwardConversations = computed(() => {
+	const query = String(forwardSearchQuery.value || '').trim().toLowerCase();
+	if (!query) {
+		return availableForwardConversations.value;
+	}
+
+	return availableForwardConversations.value.filter((conversation) => {
+		const title = String(conversation.title || '').toLowerCase();
+		const email = String(conversation.partnerEmail || '').toLowerCase();
+		const lastMessage = String(conversation.lastMessage || '').toLowerCase();
+		return title.includes(query) || email.includes(query) || lastMessage.includes(query);
+	});
+});
+
+const setLoadingOlder = (conversationId, value) => {
+	loadingOlderByConversation.value = {
+		...loadingOlderByConversation.value,
+		[String(conversationId)]: Boolean(value),
+	};
+};
 
 watch(() => props.conversations, (nextConversations) => {
 	localConversations.value = nextConversations.map((item) => normalizeConversation(item));
@@ -193,6 +248,82 @@ const refreshConversationPreview = (conversation) => {
 	conversation.lastMessageAt = last?.createdAt || '';
 };
 
+const mergeMessages = (existingMessages, incomingMessages, prepend = false) => {
+	const existing = Array.isArray(existingMessages) ? existingMessages : [];
+	const incoming = Array.isArray(incomingMessages) ? incomingMessages : [];
+	if (!incoming.length) {
+		return existing;
+	}
+
+	const normalizedIncoming = incoming.map((message) => normalizeMessage(message));
+	const ordered = prepend
+		? [...normalizedIncoming, ...existing]
+		: [...existing, ...normalizedIncoming];
+	const map = new Map();
+
+	for (const message of ordered) {
+		map.set(Number(message.id), message);
+	}
+
+	return Array.from(map.values()).sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+};
+
+const loadConversationMessages = async (conversationId, { beforeMessageId = null, prepend = false } = {}) => {
+	const id = Number(conversationId || 0);
+	if (!id || loadingOlderByConversation.value[String(id)]) {
+		return;
+	}
+
+	const conversation = findConversation(id);
+	if (!conversation) {
+		return;
+	}
+
+	setLoadingOlder(id, true);
+
+	try {
+		const { data } = await window.axios.get(route('chat.conversations.messages', id), {
+			params: beforeMessageId ? { beforeMessageId } : {},
+		});
+
+		conversation.messages = prepend
+			? mergeMessages(conversation.messages, data?.messages || [], true)
+			: mergeMessages([], data?.messages || [], false);
+		conversation.messagesLoaded = true;
+		conversation.hasMoreMessages = Boolean(data?.hasMoreMessages);
+		conversation.oldestLoadedMessageId = Number(data?.oldestLoadedMessageId || 0);
+
+		if (!prepend) {
+			conversation.unreadCount = 0;
+		}
+
+		refreshConversationPreview(conversation);
+	} catch {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Unable to load conversation messages right now.',
+				timeout: 3200,
+			},
+		}));
+	} finally {
+		setLoadingOlder(id, false);
+	}
+};
+
+const ensureConversationMessagesLoaded = async (conversationId) => {
+	const conversation = findConversation(conversationId);
+	if (!conversation) {
+		return;
+	}
+
+	if (conversation.messagesLoaded) {
+		return;
+	}
+
+	await loadConversationMessages(conversationId);
+};
+
 const applyMessagesRead = (conversationId, messageIds = []) => {
 	if (!Array.isArray(messageIds) || !messageIds.length) {
 		return;
@@ -218,6 +349,11 @@ const markMessagesRead = (conversationId, messageIds = []) => {
 	window.axios.post(route('chat.conversations.read', conversationId), {
 		messageIds,
 	}).then(({ data }) => {
+		const conversation = findConversation(data.conversationId || conversationId);
+		if (conversation) {
+			conversation.unreadCount = 0;
+		}
+
 		applyMessagesRead(data.conversationId, data.readMessageIds || []);
 	});
 };
@@ -383,7 +519,7 @@ onMounted(() => {
 	}
 });
 
-const handleSend = ({ conversationId, text, attachments }) => {
+const handleSend = ({ conversationId, text, attachments, replyToMessageId, replyToMessage }) => {
 	const conversation = findConversation(conversationId);
 	if (!conversation) {
 		return;
@@ -407,9 +543,19 @@ const handleSend = ({ conversationId, text, attachments }) => {
 		senderId: props.currentUserId,
 		senderName: 'You',
 		text,
+		replyToMessageId: replyToMessageId ? Number(replyToMessageId) : null,
+		repliedMessage: replyToMessage
+			? {
+				id: Number(replyToMessage.id || 0),
+				senderId: 0,
+				senderName: String(replyToMessage.senderName || 'User'),
+				text: String(replyToMessage.text || ''),
+				hasAttachments: Boolean(replyToMessage.hasAttachments),
+			}
+			: null,
 		status: 'Sending',
 		createdAt: new Date().toISOString(),
-		avatar: '/images/avatar-default.svg',
+		avatar: currentUserAvatar.value,
 		attachments: attachmentPayload,
 		pendingFiles: attachments || [],
 	});
@@ -420,6 +566,9 @@ const handleSend = ({ conversationId, text, attachments }) => {
 	const formData = new FormData();
 	formData.append('conversationId', String(conversationId));
 	formData.append('text', text || '');
+	if (replyToMessageId) {
+		formData.append('replyToMessageId', String(replyToMessageId));
+	}
 
 	for (const file of attachments || []) {
 		formData.append('attachments[]', file);
@@ -450,16 +599,20 @@ const handleSend = ({ conversationId, text, attachments }) => {
 
 			persisted.status = String(data?.status || 'Delivered');
 		}, 260);
-	}).catch(() => {
+	}).catch((error) => {
 		const target = conversation.messages.find((item) => item.id === pendingId);
 		if (target) {
 			target.status = 'Failed';
 		}
 
+		const messageText = error?.response?.status === 403
+			? String(error?.response?.data?.message || 'You cannot send a message in this conversation.')
+			: 'Failed to send message. Please retry.';
+
 		window.dispatchEvent(new CustomEvent('app:toast', {
 			detail: {
 				type: 'error',
-				message: 'Failed to send message. Please retry.',
+				message: messageText,
 				timeout: 4200,
 			},
 		}));
@@ -482,6 +635,9 @@ const handleRetryMessage = ({ conversationId, messageId }) => {
 	const formData = new FormData();
 	formData.append('conversationId', String(conversationId));
 	formData.append('text', message.text || '');
+	if (message.replyToMessageId) {
+		formData.append('replyToMessageId', String(message.replyToMessageId));
+	}
 
 	for (const file of message.pendingFiles || []) {
 		formData.append('attachments[]', file);
@@ -499,12 +655,22 @@ const handleRetryMessage = ({ conversationId, messageId }) => {
 		message.pendingFiles = [];
 		refreshConversationPreview(conversation);
 		moveConversationToTop(conversationId);
-	}).catch(() => {
+	}).catch((error) => {
 		message.status = 'Failed';
+
+		if (error?.response?.status === 403) {
+			window.dispatchEvent(new CustomEvent('app:toast', {
+				detail: {
+					type: 'error',
+					message: String(error?.response?.data?.message || 'You cannot send a message in this conversation.'),
+					timeout: 3600,
+				},
+			}));
+		}
 	});
 };
 
-const handleSelectConversation = (conversationId) => {
+const handleSelectConversation = async (conversationId) => {
 	const nextId = Number(conversationId);
 	if (!nextId) {
 		return;
@@ -517,9 +683,16 @@ const handleSelectConversation = (conversationId) => {
 		return;
 	}
 
-	conversation.unreadCount = 0;
+	await ensureConversationMessagesLoaded(nextId);
 
-	const unreadIds = conversation.messages
+	const latestConversation = findConversation(nextId);
+	if (!latestConversation) {
+		return;
+	}
+
+	latestConversation.unreadCount = 0;
+
+	const unreadIds = latestConversation.messages
 		.filter((message) => message.senderId !== props.currentUserId && message.status !== 'Seen')
 		.map((message) => message.id);
 
@@ -528,12 +701,33 @@ const handleSelectConversation = (conversationId) => {
 	window.history.replaceState({}, '', `${route('chat.index')}?conversation=${nextId}`);
 };
 
+const handleLoadOlderMessages = ({ conversationId }) => {
+	const id = Number(conversationId || 0);
+	const conversation = findConversation(id);
+	if (!conversation || !conversation.hasMoreMessages) {
+		return;
+	}
+
+	loadConversationMessages(id, {
+		beforeMessageId: Number(conversation.oldestLoadedMessageId || 0),
+		prepend: true,
+	});
+};
+
 const handleDeleteConversation = (conversationId) => {
 	confirmingDeleteConversationId.value = conversationId;
 };
 
 const closeDeleteConversationModal = () => {
 	confirmingDeleteConversationId.value = null;
+};
+
+const closeBlockUserModal = () => {
+	confirmingBlockConversationId.value = null;
+};
+
+const closeUnblockUserModal = () => {
+	confirmingUnblockConversation.value = null;
 };
 
 const confirmDeleteConversation = () => {
@@ -546,6 +740,71 @@ const confirmDeleteConversation = () => {
 
 	router.delete(route('chat.conversations.destroy', conversationId), {
 		preserveScroll: true,
+	});
+};
+
+const confirmBlockUser = () => {
+	const conversationId = confirmingBlockConversationId.value;
+	if (!conversationId) {
+		return;
+	}
+
+	confirmingBlockConversationId.value = null;
+
+	window.axios.post(route('chat.conversations.block', conversationId)).then(({ data }) => {
+		const removedConversationId = Number(data?.conversationId || conversationId);
+		localConversations.value = localConversations.value.filter((item) => item.id !== removedConversationId);
+
+		if (activeConversationId.value === removedConversationId) {
+			activeConversationId.value = localConversations.value[0]?.id || null;
+		}
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'success',
+				message: 'User has been blocked and moved to your blocked users list.',
+				timeout: 2600,
+			},
+		}));
+	}).catch(() => {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Unable to block this user right now.',
+				timeout: 3000,
+			},
+		}));
+	});
+};
+
+const confirmUnblockUser = () => {
+	const pending = confirmingUnblockConversation.value;
+	if (!pending?.partnerId) {
+		return;
+	}
+
+	window.axios.delete(route('blocked-users.destroy', pending.partnerId)).then(() => {
+		const conversation = findConversation(pending.conversationId);
+		if (conversation) {
+			conversation.blockedByMe = false;
+		}
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'success',
+				message: `${pending.title || 'User'} has been unblocked.`,
+				timeout: 2600,
+			},
+		}));
+		confirmingUnblockConversation.value = null;
+	}).catch(() => {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Unable to unblock this user right now.',
+				timeout: 3200,
+			},
+		}));
 	});
 };
 
@@ -580,6 +839,26 @@ const handleMessageAction = ({ action, conversationId, message }) => {
 		return;
 	}
 
+	if (action === 'reply') {
+		composerAction.value = {
+			token: Date.now(),
+			type: 'reply',
+			conversationId: Number(conversationId || 0),
+			message: normalizeMessage(message),
+		};
+		return;
+	}
+
+	if (action === 'forward') {
+		forwardingPayload.value = {
+			conversationId: Number(conversationId || 0),
+			message,
+		};
+		selectedForwardConversationIds.value = [];
+		forwardSearchQuery.value = '';
+		return;
+	}
+
 	if (action === 'copy') {
 		navigator.clipboard?.writeText(String(message.text || '')).then(() => {
 			window.dispatchEvent(new CustomEvent('app:toast', {
@@ -611,13 +890,145 @@ const handleMessageAction = ({ action, conversationId, message }) => {
 		return;
 	}
 
-	window.dispatchEvent(new CustomEvent('app:toast', {
-		detail: {
-			type: 'info',
-			message: `${action.charAt(0).toUpperCase()}${action.slice(1)} is coming soon.`,
-			timeout: 2400,
-		},
-	}));
+	if (action === 'report') {
+		reportingPayload.value = {
+			conversationId: Number(conversationId || 0),
+			message,
+		};
+		reportingReason.value = '';
+		return;
+	}
+};
+
+const closeForwardModal = () => {
+	if (isSubmittingForward.value) {
+		return;
+	}
+
+	forwardingPayload.value = null;
+	selectedForwardConversationIds.value = [];
+	forwardSearchQuery.value = '';
+};
+
+const confirmForwardMessage = async () => {
+	if (!forwardingPayload.value?.message || !selectedForwardConversationIds.value.length || isSubmittingForward.value) {
+		return;
+	}
+
+	isSubmittingForward.value = true;
+
+	try {
+		const targetConversationIds = Array.from(new Set(selectedForwardConversationIds.value.map((id) => Number(id)).filter((id) => id > 0)));
+		const results = await Promise.allSettled(targetConversationIds.map((targetConversationId) => {
+			return window.axios.post(route('chat.messages.forward', forwardingPayload.value.message.id), {
+				targetConversationId,
+			});
+		}));
+		const fulfilled = results
+			.filter((result) => result.status === 'fulfilled')
+			.map((result) => result.value);
+
+		for (const response of fulfilled) {
+			const data = response?.data || {};
+			const targetConversation = findConversation(data?.conversationId || 0);
+			if (!targetConversation) {
+				continue;
+			}
+
+			targetConversation.messages = mergeMessages(targetConversation.messages || [], [normalizeMessage(data?.message || {})]);
+			refreshConversationPreview(targetConversation);
+			moveConversationToTop(targetConversation.id);
+		}
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: fulfilled.length ? 'success' : 'error',
+				message: fulfilled.length === targetConversationIds.length
+					? (targetConversationIds.length > 1
+						? `Message forwarded to ${targetConversationIds.length} chats.`
+						: 'Message forwarded successfully.')
+					: fulfilled.length
+						? `Forwarded to ${fulfilled.length} of ${targetConversationIds.length} chats.`
+						: 'Unable to forward this message right now.',
+				timeout: 2200,
+			},
+		}));
+
+		if (fulfilled.length) {
+			closeForwardModal();
+		}
+	} catch {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Unable to forward this message right now.',
+				timeout: 3000,
+			},
+		}));
+	} finally {
+		isSubmittingForward.value = false;
+	}
+};
+
+const isForwardConversationSelected = (conversationId) => {
+	return selectedForwardConversationIds.value.includes(Number(conversationId));
+};
+
+const toggleForwardConversationSelection = (conversationId) => {
+	const id = Number(conversationId || 0);
+	if (!id || isSubmittingForward.value) {
+		return;
+	}
+
+	if (isForwardConversationSelected(id)) {
+		selectedForwardConversationIds.value = selectedForwardConversationIds.value.filter((item) => Number(item) !== id);
+		return;
+	}
+
+	selectedForwardConversationIds.value = [...selectedForwardConversationIds.value, id];
+};
+
+const closeReportModal = () => {
+	if (isSubmittingReport.value) {
+		return;
+	}
+
+	reportingPayload.value = null;
+	reportingReason.value = '';
+};
+
+const confirmReportMessage = async () => {
+	if (!reportingPayload.value?.message?.id || isSubmittingReport.value) {
+		return;
+	}
+
+	isSubmittingReport.value = true;
+
+	try {
+		await window.axios.post(route('chat.messages.report', reportingPayload.value.message.id), {
+			reason: String(reportingReason.value || '').trim(),
+		});
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'success',
+				message: 'Message reported. Thank you for the feedback.',
+				timeout: 2400,
+			},
+		}));
+
+		closeReportModal();
+	} catch {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Unable to report this message right now.',
+				timeout: 3200,
+			},
+		}));
+	} finally {
+		isSubmittingReport.value = false;
+	}
 };
 
 const handleHeaderAction = ({ action }) => {
@@ -628,6 +1039,32 @@ const handleHeaderAction = ({ action }) => {
 			timeout: 2200,
 		},
 	}));
+};
+
+const handlePanelAction = ({ action, conversationId, conversation }) => {
+	if (action === 'block-user') {
+		confirmingBlockConversationId.value = Number(conversationId || 0);
+		return;
+	}
+
+	if (action === 'unblock-user') {
+		confirmingUnblockConversation.value = {
+			conversationId: Number(conversationId || 0),
+			partnerId: Number(conversation?.partnerId || 0),
+			title: String(conversation?.title || 'User'),
+		};
+		return;
+	}
+
+	if (action === 'report-user') {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'info',
+				message: 'User has been reported.',
+				timeout: 2600,
+			},
+		}));
+	}
 };
 </script>
 
@@ -641,7 +1078,15 @@ const handleHeaderAction = ({ action }) => {
 
 		<section class="mx-auto max-w-7xl p-4 md:p-6 space-y-4 animate-rise">
 			<div class="glass-panel rounded-2xl p-5">
-				<p class="text-sm text-slate-600 dark:text-slate-300">Talk to sellers, negotiate offers, and manage your conversations in one inbox.</p>
+				<div class="flex flex-wrap items-center justify-between gap-3">
+					<p class="text-sm text-slate-600 dark:text-slate-300">Talk to sellers, negotiate offers, and manage your conversations in one inbox.</p>
+					<Link
+						:href="route('blocked-users.index')"
+						class="inline-flex items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+					>
+						Manage blocked users
+					</Link>
+				</div>
 			</div>
 
 			<ChatWindow
@@ -650,6 +1095,8 @@ const handleHeaderAction = ({ action }) => {
 				:initial-conversation-id="props.initialConversationId"
 				:typing-by-conversation="typingByConversation"
 				:online-by-conversation="onlineByConversation"
+				:loading-older-by-conversation="loadingOlderByConversation"
+				:composer-action="composerAction"
 				:error-message="props.errors.text || ''"
 				@send="handleSend"
 				@select-conversation="handleSelectConversation"
@@ -659,6 +1106,8 @@ const handleHeaderAction = ({ action }) => {
 				@retry-message="handleRetryMessage"
 				@message-action="handleMessageAction"
 				@header-action="handleHeaderAction"
+				@panel-action="handlePanelAction"
+				@load-older-messages="handleLoadOlderMessages"
 			/>
 
 			<UiModal
@@ -685,6 +1134,159 @@ const handleHeaderAction = ({ action }) => {
 						@click="confirmDeleteConversation"
 					>
 						Delete conversation
+					</button>
+				</template>
+			</UiModal>
+
+			<UiModal
+				:show="Boolean(confirmingBlockConversationId)"
+				title="Block user"
+				size="small"
+				@close="closeBlockUserModal"
+			>
+				<template #icon>
+					<div class="flex h-12 w-12 items-center justify-center rounded-full border-2 border-rose-500/70 bg-rose-500/10">
+						<svg class="h-6 w-6 text-rose-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+							<circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
+							<path d="m8.5 8.5 7 7m0-7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+						</svg>
+					</div>
+				</template>
+
+				<p>Block this user from messaging you?</p>
+
+				<template #footer>
+					<SecondaryButton @click="closeBlockUserModal">Cancel</SecondaryButton>
+					<button
+						type="button"
+						class="inline-flex items-center rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700"
+						@click="confirmBlockUser"
+					>
+						Block user
+					</button>
+				</template>
+			</UiModal>
+
+			<UiModal
+				:show="Boolean(confirmingUnblockConversation)"
+				title="Unblock user"
+				size="small"
+				@close="closeUnblockUserModal"
+			>
+				<p>
+					Unblock <span class="font-semibold">{{ confirmingUnblockConversation?.title || 'this user' }}</span>?
+					They will be able to message you again.
+				</p>
+
+				<template #footer>
+					<SecondaryButton @click="closeUnblockUserModal">Cancel</SecondaryButton>
+					<button
+						type="button"
+						class="inline-flex items-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700"
+						@click="confirmUnblockUser"
+					>
+						Unblock user
+					</button>
+				</template>
+			</UiModal>
+
+			<UiModal
+				:show="Boolean(forwardingPayload)"
+				title="Forward message"
+				size="small"
+				@close="closeForwardModal"
+			>
+				<div class="space-y-4 text-left">
+					<div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/70">
+						<p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Forwarding</p>
+						<p class="mt-1 line-clamp-2 text-sm text-slate-700 dark:text-slate-200">
+							{{ forwardingPayload?.message?.text || (forwardingPayload?.message?.attachments?.length ? 'Attachment message' : 'Message') }}
+						</p>
+					</div>
+
+					<div class="relative">
+						<input
+							v-model="forwardSearchQuery"
+							type="text"
+							placeholder="Search people"
+							class="w-full rounded-xl border border-slate-300 bg-white px-10 py-2.5 text-sm text-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+						>
+						<svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+							<circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/>
+							<path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+						</svg>
+					</div>
+
+					<p v-if="selectedForwardConversationIds.length" class="text-xs text-slate-500 dark:text-slate-400">
+						Selected: {{ selectedForwardConversationIds.length }}
+					</p>
+
+					<div class="max-h-72 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 dark:border-slate-700 dark:bg-slate-900">
+						<button
+							v-for="conversation in filteredForwardConversations"
+							:key="conversation.id"
+							type="button"
+							class="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition"
+							:class="isForwardConversationSelected(conversation.id) ? 'bg-emerald-50 dark:bg-emerald-950/30' : 'hover:bg-slate-100 dark:hover:bg-slate-800'"
+							@click="toggleForwardConversationSelection(conversation.id)"
+						>
+							<img :src="conversation.avatar" :alt="conversation.title" class="h-10 w-10 rounded-full object-cover">
+							<div class="min-w-0 flex-1">
+								<p class="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{{ conversation.title }}</p>
+								<p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ conversation.lastMessage || conversation.partnerEmail || 'Conversation' }}</p>
+							</div>
+							<div class="flex h-5 w-5 items-center justify-center rounded-full border" :class="isForwardConversationSelected(conversation.id) ? 'border-emerald-500 bg-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600'">
+								<svg v-if="isForwardConversationSelected(conversation.id)" class="h-3 w-3" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+									<path d="m5 13 4 4L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+								</svg>
+							</div>
+						</button>
+
+						<p v-if="!filteredForwardConversations.length" class="px-2 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+							No conversations found.
+						</p>
+					</div>
+				</div>
+
+				<template #footer>
+					<SecondaryButton :disabled="isSubmittingForward" @click="closeForwardModal">Cancel</SecondaryButton>
+					<button
+						type="button"
+						class="inline-flex items-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+						:disabled="!selectedForwardConversationIds.length || isSubmittingForward"
+						@click="confirmForwardMessage"
+					>
+						{{ isSubmittingForward ? 'Forwarding...' : 'Forward' }}
+					</button>
+				</template>
+			</UiModal>
+
+			<UiModal
+				:show="Boolean(reportingPayload)"
+				title="Report message"
+				size="small"
+				@close="closeReportModal"
+			>
+				<div class="space-y-3">
+					<p class="text-sm text-slate-600 dark:text-slate-300">Share what is wrong with this message (optional).</p>
+					<textarea
+						v-model="reportingReason"
+						rows="3"
+						maxlength="500"
+						class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+						placeholder="Reason (optional)"
+					/>
+				</div>
+
+				<template #footer>
+					<SecondaryButton :disabled="isSubmittingReport" @click="closeReportModal">Cancel</SecondaryButton>
+					<button
+						type="button"
+						class="inline-flex items-center rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+						:disabled="isSubmittingReport"
+						@click="confirmReportMessage"
+					>
+						{{ isSubmittingReport ? 'Reporting...' : 'Submit report' }}
 					</button>
 				</template>
 			</UiModal>

@@ -2,7 +2,7 @@
 import Navbar from '@/Components/Layout/Navbar.vue';
 import MobileBottomNav from '@/Components/Layout/MobileBottomNav.vue';
 import ToastNotifications from '@/Components/UI/ToastNotifications.vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 
 const page = usePage();
@@ -39,7 +39,7 @@ const navItems = computed(() => [
 ]);
 
 const savedCount = computed(() => Number(page.props.savedCount ?? 0));
-const unreadMessagesCount = computed(() => Number(page.props.unreadMessagesCount ?? 0));
+const unreadMessagesCount = ref(Number(page.props.unreadMessagesCount ?? 0));
 const pageComponent = computed(() => String(page.component || ''));
 const isMarketplaceLikeSkeleton = computed(() => (
     pageComponent.value === 'Marketplace'
@@ -101,6 +101,26 @@ const removeFinish = router.on('finish', endLoading);
 const removeError = router.on('error', onVisitError);
 const removeInvalid = router.on('invalid', onVisitInvalid);
 
+const publishUnreadCount = (count) => {
+    const normalizedCount = Number(count ?? 0);
+    window.__appUnreadMessagesCount = normalizedCount;
+    window.dispatchEvent(new CustomEvent('app:unread-messages-updated', {
+        detail: {
+            count: normalizedCount,
+        },
+    }));
+};
+
+const handleUnreadCountEvent = (event) => {
+    unreadMessagesCount.value = Number(event?.detail?.count ?? 0);
+};
+
+watch(() => page.props.unreadMessagesCount, (nextValue) => {
+    const next = Number(nextValue ?? 0);
+    unreadMessagesCount.value = next;
+    publishUnreadCount(next);
+});
+
 const publishOnlineUsers = (users) => {
     const userIds = Array.isArray(users)
         ? users.map((user) => Number(user?.id || 0)).filter((id) => id > 0)
@@ -113,40 +133,67 @@ const publishOnlineUsers = (users) => {
 };
 
 onMounted(() => {
+    window.addEventListener('app:unread-messages-updated', handleUnreadCountEvent);
+
+    if (typeof window.__appUnreadMessagesCount === 'number') {
+        unreadMessagesCount.value = Number(window.__appUnreadMessagesCount);
+    } else {
+        publishUnreadCount(unreadMessagesCount.value);
+    }
+
     if (!window.Echo) {
         return;
     }
 
-    if (window.__appPresenceSubscribed) {
-        if (Array.isArray(window.__appOnlineUserIds)) {
-            publishOnlineUsers(window.__appOnlineUserIds.map((id) => ({ id })));
-        }
+    if (!window.__appPresenceSubscribed) {
+        window.__appPresenceSubscribed = true;
+
+        window.Echo.join('online')
+            .here((users) => {
+                publishOnlineUsers(users);
+            })
+            .joining((user) => {
+                const current = Array.isArray(window.__appOnlineUserIds) ? window.__appOnlineUserIds : [];
+                const next = new Set(current);
+                const userId = Number(user?.id || 0);
+                if (userId > 0) {
+                    next.add(userId);
+                }
+                publishOnlineUsers(Array.from(next).map((id) => ({ id })));
+            })
+            .leaving((user) => {
+                const current = Array.isArray(window.__appOnlineUserIds) ? window.__appOnlineUserIds : [];
+                const leavingId = Number(user?.id || 0);
+                publishOnlineUsers(current.filter((id) => Number(id) !== leavingId).map((id) => ({ id })));
+            });
+    } else if (Array.isArray(window.__appOnlineUserIds)) {
+        publishOnlineUsers(window.__appOnlineUserIds.map((id) => ({ id })));
+    }
+
+    const userId = Number(page.props.auth?.user?.id || 0);
+    if (!userId) {
         return;
     }
 
-    window.__appPresenceSubscribed = true;
+    if (!window.__appUnreadSubscribedUsers) {
+        window.__appUnreadSubscribedUsers = {};
+    }
 
-    window.Echo.join('online')
-        .here((users) => {
-            publishOnlineUsers(users);
-        })
-        .joining((user) => {
-            const current = Array.isArray(window.__appOnlineUserIds) ? window.__appOnlineUserIds : [];
-            const next = new Set(current);
-            const userId = Number(user?.id || 0);
-            if (userId > 0) {
-                next.add(userId);
-            }
-            publishOnlineUsers(Array.from(next).map((id) => ({ id })));
-        })
-        .leaving((user) => {
-            const current = Array.isArray(window.__appOnlineUserIds) ? window.__appOnlineUserIds : [];
-            const leavingId = Number(user?.id || 0);
-            publishOnlineUsers(current.filter((id) => Number(id) !== leavingId).map((id) => ({ id })));
+    if (window.__appUnreadSubscribedUsers[userId]) {
+        return;
+    }
+
+    window.__appUnreadSubscribedUsers[userId] = true;
+
+    window.Echo.private(`App.Models.User.${userId}`)
+        .listen('.unread-messages.updated', (payload) => {
+            publishUnreadCount(Number(payload?.count ?? 0));
         });
 });
 
 onBeforeUnmount(() => {
+    window.removeEventListener('app:unread-messages-updated', handleUnreadCountEvent);
+
     removeStart();
     removeFinish();
     removeError();

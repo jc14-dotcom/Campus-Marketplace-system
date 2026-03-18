@@ -24,6 +24,16 @@ export const normalizeMessage = (message = {}) => ({
     senderId: Number(message.senderId || 0),
     senderName: String(message.senderName || 'User'),
     text: String(message.text || ''),
+    replyToMessageId: message.replyToMessageId != null ? Number(message.replyToMessageId) : null,
+    repliedMessage: message.repliedMessage
+        ? {
+            id: Number(message.repliedMessage.id || 0),
+            senderId: Number(message.repliedMessage.senderId || 0),
+            senderName: String(message.repliedMessage.senderName || 'User'),
+            text: String(message.repliedMessage.text || ''),
+            hasAttachments: Boolean(message.repliedMessage.hasAttachments || false),
+        }
+        : null,
     status: String(message.status || 'Delivered'),
     createdAt: String(message.createdAt || new Date().toISOString()),
     avatar: String(message.avatar || '/images/avatar-default.svg'),
@@ -42,14 +52,19 @@ export const normalizeMessage = (message = {}) => ({
 
 export const normalizeConversation = (conversation = {}) => ({
     id: Number(conversation.id || 0),
-            partnerId: Number(conversation.partnerId || 0),
-            partnerEmail: String(conversation.partnerEmail || ''),
+    partnerId: Number(conversation.partnerId || 0),
+    partnerEmail: String(conversation.partnerEmail || ''),
+    blockedByMe: Boolean(conversation.blockedByMe || false),
+    blockedByOther: Boolean(conversation.blockedByOther || false),
     title: String(conversation.title || 'Conversation'),
     subtitle: String(conversation.subtitle || ''),
     lastMessage: String(conversation.lastMessage || ''),
     lastMessageAt: String(conversation.lastMessageAt || ''),
     unreadCount: Number(conversation.unreadCount || 0),
     avatar: String(conversation.avatar || '/images/avatar-default.svg'),
+    messagesLoaded: Boolean(conversation.messagesLoaded || false),
+    hasMoreMessages: Boolean(conversation.hasMoreMessages || false),
+    oldestLoadedMessageId: Number(conversation.oldestLoadedMessageId || 0),
     messages: Array.isArray(conversation.messages)
         ? conversation.messages.map((message) => normalizeMessage(message))
         : [],

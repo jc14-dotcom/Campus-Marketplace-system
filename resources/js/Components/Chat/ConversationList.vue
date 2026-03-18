@@ -37,20 +37,23 @@
 					/>
 
 					<div class="min-w-0 flex-1">
-						<div class="flex items-start justify-between gap-2">
-							<p class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ conversation.title }}</p>
-							<span class="shrink-0 text-[11px] text-slate-400 dark:text-slate-500">{{ formatTime(conversation.lastMessageAt) }}</span>
-						</div>
-						<div class="mt-1 flex items-center gap-2">
-							<p class="truncate text-xs" :class="typingByConversation[String(conversation.id)] ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'">
-								{{ typingByConversation[String(conversation.id)] || conversation.lastMessage || 'No messages yet.' }}
-							</p>
-							<span
-								v-if="conversation.unreadCount > 0"
-								class="inline-flex shrink-0 items-center justify-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
-							>
-								{{ conversation.unreadCount > 99 ? '99+' : conversation.unreadCount }}
-							</span>
+						<div class="flex items-start justify-between gap-3">
+							<div class="min-w-0">
+								<p class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ conversation.title }}</p>
+								<p class="mt-1 truncate text-xs" :class="typingByConversation[String(conversation.id)] ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'">
+									{{ typingByConversation[String(conversation.id)] || conversation.lastMessage || 'No messages yet.' }}
+								</p>
+							</div>
+
+							<div class="flex shrink-0 flex-col items-end gap-1">
+								<span class="text-[11px] text-slate-400 dark:text-slate-500">{{ formatTime(conversation.lastMessageAt) }}</span>
+								<span
+									v-if="conversation.unreadCount > 0"
+									class="inline-flex items-center justify-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300"
+								>
+									{{ conversation.unreadCount > 99 ? '99+' : conversation.unreadCount }}
+								</span>
+							</div>
 						</div>
 					</div>
 				</button>

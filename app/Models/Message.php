@@ -15,6 +15,7 @@ class Message extends Model
         'conversation_id',
         'sender_id',
         'message',
+        'reply_to_message_id',
         'is_read',
     ];
 
@@ -35,5 +36,15 @@ class Message extends Model
     public function attachments(): HasMany
     {
         return $this->hasMany(MessageAttachment::class);
+    }
+
+    public function replyTo(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reply_to_message_id');
+    }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(self::class, 'reply_to_message_id');
     }
 }

@@ -5,14 +5,18 @@ namespace App\Http\Controllers;
 use App\Events\MessageDeleted;
 use App\Events\MessageSent;
 use App\Events\MessagesRead;
+use App\Events\UnreadMessagesCountUpdated;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\MessageAttachment;
 use App\Models\Product;
+use App\Models\User;
+use App\Models\UserBlock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 use Inertia\Inertia;
@@ -20,6 +24,8 @@ use Inertia\Response;
 
 class ChatController extends Controller
 {
+    private const INITIAL_MESSAGES_LIMIT = 40;
+
     public function index(Request $request): Response
     {
         $user = $request->user();
@@ -35,9 +41,15 @@ class ChatController extends Controller
                 'buyer:id,name,avatar_path',
                 'seller:id,name,avatar_path',
                 'messages' => fn ($query) => $query
-                    ->with(['sender:id,name,avatar_path', 'attachments'])
+                    ->with([
+                        'sender:id,name,avatar_path',
+                        'attachments',
+                        'replyTo' => fn ($replyQuery) => $replyQuery
+                            ->select(['id', 'conversation_id', 'sender_id', 'message'])
+                            ->with(['sender:id,name,avatar_path', 'attachments']),
+                    ])
                     ->latest()
-                    ->limit(60),
+                    ->limit(1),
             ])
             ->withCount([
                 'messages as unread_count' => fn ($query) => $query
@@ -49,6 +61,30 @@ class ChatController extends Controller
             ->orderByDesc('updated_at')
             ->get();
 
+        $blockedByMeIds = UserBlock::query()
+            ->where('blocker_id', (int) $user->id)
+            ->pluck('blocked_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $blockedMeIds = UserBlock::query()
+            ->where('blocked_id', (int) $user->id)
+            ->pluck('blocker_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $blockedByMeLookup = array_flip($blockedByMeIds);
+
+        $conversations = $conversations
+            ->filter(function (Conversation $conversation) use ($user, $blockedByMeLookup) {
+                $partnerId = (int) $conversation->buyer_id === (int) $user->id
+                    ? (int) $conversation->seller_id
+                    : (int) $conversation->buyer_id;
+
+                return ! isset($blockedByMeLookup[$partnerId]);
+            })
+            ->values();
+
         if ($selectedConversationId > 0 && !$conversations->contains(fn (Conversation $conversation) => (int) $conversation->id === $selectedConversationId)) {
             $selectedConversationId = 0;
         }
@@ -57,20 +93,104 @@ class ChatController extends Controller
             $selectedConversationId = (int) $conversations->first()->id;
         }
 
+        $initialMessagesByConversation = [];
+        $hasMoreMessagesByConversation = [];
+        $oldestLoadedMessageIdsByConversation = [];
+
         if ($selectedConversationId > 0) {
-            $conversation = Conversation::query()->find($selectedConversationId);
+            $conversation = Conversation::query()
+                ->whereKey($selectedConversationId)
+                ->where(function ($query) use ($user) {
+                    $query->where('buyer_id', $user->id)
+                        ->orWhere('seller_id', $user->id);
+                })
+                ->first();
+
             if ($conversation) {
                 $readIds = $this->markConversationAsRead($conversation, (int) $user->id);
                 if ($readIds !== []) {
                     $this->broadcastSafely(fn () => broadcast(new MessagesRead($conversation, $readIds, (int) $user->id))->toOthers());
                 }
+
+                $batch = $this->loadConversationMessagesBatch($conversation, null, self::INITIAL_MESSAGES_LIMIT);
+                $messages = $batch['messages'];
+
+                if ($readIds !== []) {
+                    $readLookup = array_flip($readIds);
+                    foreach ($messages as $message) {
+                        if (isset($readLookup[(int) $message->id])) {
+                            $message->is_read = true;
+                        }
+                    }
+                }
+
+                $initialMessagesByConversation[(int) $conversation->id] = $messages;
+                $hasMoreMessagesByConversation[(int) $conversation->id] = (bool) $batch['hasMoreMessages'];
+                $oldestLoadedMessageIdsByConversation[(int) $conversation->id] = $batch['oldestLoadedMessageId'];
+
+                $selectedConversation = $conversations->first(fn (Conversation $item) => (int) $item->id === $selectedConversationId);
+                if ($selectedConversation) {
+                    $selectedConversation->unread_count = 0;
+
+                    if ($readIds !== []) {
+                        $readIdSet = array_flip($readIds);
+                        foreach ($selectedConversation->messages as $message) {
+                            if (isset($readIdSet[(int) $message->id])) {
+                                $message->is_read = true;
+                            }
+                        }
+                    }
+                }
             }
         }
+
+        $this->broadcastUnreadCount((int) $user->id);
 
         return Inertia::render('ChatPage', [
             'currentUserId' => (int) $user->id,
             'initialConversationId' => $selectedConversationId > 0 ? $selectedConversationId : null,
-            'conversations' => $this->transformConversations($conversations, (int) $user->id),
+            'conversations' => $this->transformConversations(
+                $conversations,
+                (int) $user->id,
+                $blockedByMeIds,
+                $blockedMeIds,
+                $initialMessagesByConversation,
+                $hasMoreMessagesByConversation,
+                $oldestLoadedMessageIdsByConversation
+            ),
+        ]);
+    }
+
+    public function conversationMessages(Request $request, Conversation $conversation): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+
+        abort_unless($isParticipant, 403);
+
+        $validated = $request->validate([
+            'beforeMessageId' => ['nullable', 'integer'],
+        ]);
+
+        $beforeMessageId = isset($validated['beforeMessageId'])
+            ? max(1, (int) $validated['beforeMessageId'])
+            : null;
+
+        if ($beforeMessageId === null) {
+            $readIds = $this->markConversationAsRead($conversation, $userId);
+            if ($readIds !== []) {
+                $this->broadcastSafely(fn () => broadcast(new MessagesRead($conversation, $readIds, $userId))->toOthers());
+                $this->broadcastUnreadCount($userId);
+            }
+        }
+
+        $batch = $this->loadConversationMessagesBatch($conversation, $beforeMessageId, self::INITIAL_MESSAGES_LIMIT);
+
+        return response()->json([
+            'conversationId' => (int) $conversation->id,
+            'messages' => $batch['messages']->map(fn (Message $message) => $this->transformMessage($message, $userId))->values()->all(),
+            'hasMoreMessages' => (bool) $batch['hasMoreMessages'],
+            'oldestLoadedMessageId' => $batch['oldestLoadedMessageId'],
         ]);
     }
 
@@ -97,6 +217,10 @@ class ChatController extends Controller
             ->where('participant_high_id', $participantHighId)
             ->first();
 
+        if ($this->isBlockedBetween($currentUserId, $sellerId)) {
+            return back()->with('error', 'You cannot start a conversation because one of you has blocked the other user.');
+        }
+
         if (!$conversation) {
             $conversation = Conversation::query()->create([
                 'product_id' => (int) $product->id,
@@ -121,6 +245,8 @@ class ChatController extends Controller
 
         $conversation->delete();
 
+        $this->broadcastUnreadCount($userId);
+
         $nextConversationId = Conversation::query()
             ->where(function ($query) use ($userId) {
                 $query->where('buyer_id', $userId)
@@ -141,6 +267,7 @@ class ChatController extends Controller
         $validated = $request->validate([
             'conversationId' => ['required', 'integer'],
             'text' => ['nullable', 'string', 'max:1000', 'required_without:attachments'],
+            'replyToMessageId' => ['nullable', 'integer'],
             'attachments' => ['nullable', 'array', 'max:4', 'required_without:text'],
             'attachments.*' => ['file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx'],
         ]);
@@ -155,10 +282,48 @@ class ChatController extends Controller
             })
             ->firstOrFail();
 
+        $senderId = (int) $user->id;
+        $recipientId = (int) $conversation->buyer_id === $senderId
+            ? (int) $conversation->seller_id
+            : (int) $conversation->buyer_id;
+
+        if ($this->isBlockedBetween($senderId, $recipientId)) {
+            return response()->json([
+                'message' => 'You cannot send a message because one of you has blocked the other user.',
+            ], 403);
+        }
+
+        $replyToMessageId = isset($validated['replyToMessageId'])
+            ? max(1, (int) $validated['replyToMessageId'])
+            : null;
+
+        if ($replyToMessageId !== null) {
+            $replyTargetExists = Message::query()
+                ->where('conversation_id', (int) $conversation->id)
+                ->whereKey($replyToMessageId)
+                ->exists();
+
+            if (! $replyTargetExists) {
+                return response()->json([
+                    'message' => 'Reply target was not found in this conversation.',
+                    'errors' => [
+                        'replyToMessageId' => ['The selected reply target is invalid.'],
+                    ],
+                ], 422);
+            }
+        }
+
+        $preReadIds = $this->markConversationAsRead($conversation, $senderId);
+        if ($preReadIds !== []) {
+            $this->broadcastSafely(fn () => broadcast(new MessagesRead($conversation, $preReadIds, $senderId))->toOthers());
+            $this->broadcastUnreadCount($senderId);
+        }
+
         $message = Message::query()->create([
             'conversation_id' => $conversation->id,
-            'sender_id' => (int) $user->id,
+            'sender_id' => $senderId,
             'message' => trim((string) ($validated['text'] ?? '')),
+            'reply_to_message_id' => $replyToMessageId,
             'is_read' => false,
         ]);
 
@@ -176,10 +341,18 @@ class ChatController extends Controller
         }
 
         $message = Message::query()
-            ->with(['sender:id,name,avatar_path', 'attachments'])
+            ->with([
+                'sender:id,name,avatar_path',
+                'attachments',
+                'replyTo' => fn ($query) => $query
+                    ->select(['id', 'conversation_id', 'sender_id', 'message'])
+                    ->with(['sender:id,name,avatar_path', 'attachments']),
+            ])
             ->findOrFail($message->id);
 
         $broadcasted = $this->broadcastSafely(fn () => broadcast(new MessageSent($message, $conversation))->toOthers());
+
+        $this->broadcastUnreadCount($recipientId);
 
         $conversation->touch();
 
@@ -187,6 +360,84 @@ class ChatController extends Controller
             'conversationId' => (int) $conversation->id,
             'message' => $this->transformMessage($message, (int) $user->id),
             'status' => $broadcasted ? 'Delivered' : 'Sent',
+        ]);
+    }
+
+    public function blockConversationUser(Request $request, Conversation $conversation): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+
+        abort_unless($isParticipant, 403);
+
+        $targetUserId = (int) $conversation->buyer_id === $userId
+            ? (int) $conversation->seller_id
+            : (int) $conversation->buyer_id;
+
+        UserBlock::query()->firstOrCreate([
+            'blocker_id' => $userId,
+            'blocked_id' => $targetUserId,
+        ]);
+
+        return response()->json([
+            'conversationId' => (int) $conversation->id,
+            'blockedUserId' => $targetUserId,
+        ]);
+    }
+
+    public function blockedUsers(Request $request): Response
+    {
+        $userId = (int) $request->user()->id;
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $search = trim((string) ($validated['q'] ?? ''));
+
+        $blockedUsersQuery = UserBlock::query()
+            ->where('blocker_id', $userId)
+            ->with('blocked:id,name,email,avatar_path');
+
+        if ($search !== '') {
+            $blockedUsersQuery->whereHas('blocked', function ($query) use ($search) {
+                $query->where('name', 'like', '%' . $search . '%')
+                    ->orWhere('email', 'like', '%' . $search . '%');
+            });
+        }
+
+        $blockedUsers = $blockedUsersQuery
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
+        $blockedUsers->getCollection()->transform(function (UserBlock $block) {
+            return [
+                'id' => (int) $block->blocked_id,
+                'name' => $block->blocked?->name ?? 'User',
+                'email' => $block->blocked?->email ?? '',
+                'avatar' => $block->blocked?->avatar_url ?? '/images/avatar-default.svg',
+                'blockedAt' => optional($block->created_at)->toIso8601String(),
+            ];
+        });
+
+        return Inertia::render('BlockedUsers', [
+            'blockedUsers' => $blockedUsers,
+            'filters' => [
+                'q' => $search,
+            ],
+        ]);
+    }
+
+    public function unblockUser(Request $request, User $blockedUser): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+
+        UserBlock::query()
+            ->where('blocker_id', $userId)
+            ->where('blocked_id', (int) $blockedUser->id)
+            ->delete();
+
+        return response()->json([
+            'unblockedUserId' => (int) $blockedUser->id,
         ]);
     }
 
@@ -208,6 +459,8 @@ class ChatController extends Controller
             $this->broadcastSafely(fn () => broadcast(new MessagesRead($conversation, $readIds, $userId))->toOthers());
         }
 
+        $this->broadcastUnreadCount($userId);
+
         return response()->json([
             'conversationId' => (int) $conversation->id,
             'readMessageIds' => $readIds,
@@ -228,10 +481,106 @@ class ChatController extends Controller
         $message->delete();
 
         $this->broadcastSafely(fn () => broadcast(new MessageDeleted($conversationId, $messageId, $userId))->toOthers());
+        $this->broadcastUnreadCount((int) $conversation->buyer_id);
+        $this->broadcastUnreadCount((int) $conversation->seller_id);
 
         return response()->json([
             'conversationId' => $conversationId,
             'messageId' => $messageId,
+        ]);
+    }
+
+    public function reportMessage(Request $request, Message $message): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+        $validated = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $conversation = Conversation::query()->findOrFail((int) $message->conversation_id);
+        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+
+        abort_unless($isParticipant, 403);
+
+        Log::warning('chat.message.reported', [
+            'reporter_id' => $userId,
+            'conversation_id' => (int) $conversation->id,
+            'message_id' => (int) $message->id,
+            'message_sender_id' => (int) $message->sender_id,
+            'reason' => trim((string) ($validated['reason'] ?? '')),
+            'reported_at' => now()->toIso8601String(),
+        ]);
+
+        return response()->json([
+            'reportedMessageId' => (int) $message->id,
+        ]);
+    }
+
+    public function forwardMessage(Request $request, Message $message): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+        $validated = $request->validate([
+            'targetConversationId' => ['required', 'integer', 'exists:conversations,id'],
+        ]);
+
+        $sourceConversation = Conversation::query()->findOrFail((int) $message->conversation_id);
+        $isSourceParticipant = (int) $sourceConversation->buyer_id === $userId || (int) $sourceConversation->seller_id === $userId;
+        abort_unless($isSourceParticipant, 403);
+
+        $targetConversation = Conversation::query()->findOrFail((int) $validated['targetConversationId']);
+        $isTargetParticipant = (int) $targetConversation->buyer_id === $userId || (int) $targetConversation->seller_id === $userId;
+        abort_unless($isTargetParticipant, 403);
+
+        $recipientId = (int) $targetConversation->buyer_id === $userId
+            ? (int) $targetConversation->seller_id
+            : (int) $targetConversation->buyer_id;
+
+        if ($this->isBlockedBetween($userId, $recipientId)) {
+            return response()->json([
+                'message' => 'You cannot forward a message because one of you has blocked the other user.',
+            ], 403);
+        }
+
+        $sourceMessage = Message::query()
+            ->with('attachments')
+            ->findOrFail((int) $message->id);
+
+        $forwardedMessage = Message::query()->create([
+            'conversation_id' => (int) $targetConversation->id,
+            'sender_id' => $userId,
+            'message' => trim((string) $sourceMessage->message),
+            'is_read' => false,
+        ]);
+
+        foreach ($sourceMessage->attachments as $attachment) {
+            MessageAttachment::query()->create([
+                'message_id' => (int) $forwardedMessage->id,
+                'original_name' => (string) $attachment->original_name,
+                'file_path' => (string) $attachment->file_path,
+                'mime_type' => (string) $attachment->mime_type,
+                'file_size' => (int) $attachment->file_size,
+            ]);
+        }
+
+        $forwardedMessage = Message::query()
+            ->with([
+                'sender:id,name,avatar_path',
+                'attachments',
+                'replyTo' => fn ($query) => $query
+                    ->select(['id', 'conversation_id', 'sender_id', 'message'])
+                    ->with(['sender:id,name,avatar_path', 'attachments']),
+            ])
+            ->findOrFail((int) $forwardedMessage->id);
+
+        $broadcasted = $this->broadcastSafely(fn () => broadcast(new MessageSent($forwardedMessage, $targetConversation))->toOthers());
+
+        $this->broadcastUnreadCount($recipientId);
+        $targetConversation->touch();
+
+        return response()->json([
+            'conversationId' => (int) $targetConversation->id,
+            'message' => $this->transformMessage($forwardedMessage, $userId),
+            'status' => $broadcasted ? 'Delivered' : 'Sent',
         ]);
     }
 
@@ -259,36 +608,112 @@ class ChatController extends Controller
         return $ids;
     }
 
-    private function transformConversations(Collection $conversations, int $currentUserId): array
+    private function transformConversations(
+        Collection $conversations,
+        int $currentUserId,
+        array $blockedByMeIds = [],
+        array $blockedMeIds = [],
+        array $loadedMessagesByConversation = [],
+        array $hasMoreMessagesByConversation = [],
+        array $oldestLoadedMessageIdsByConversation = []
+    ): array
     {
-        return $conversations->map(function (Conversation $conversation) use ($currentUserId) {
+        $blockedByMeLookup = array_flip(array_map('intval', $blockedByMeIds));
+        $blockedMeLookup = array_flip(array_map('intval', $blockedMeIds));
+
+        return $conversations->map(function (Conversation $conversation) use (
+            $currentUserId,
+            $blockedByMeLookup,
+            $blockedMeLookup,
+            $loadedMessagesByConversation,
+            $hasMoreMessagesByConversation,
+            $oldestLoadedMessageIdsByConversation
+        ) {
             $partner = (int) $conversation->buyer_id === $currentUserId
                 ? $conversation->seller
                 : $conversation->buyer;
 
-            $messages = $conversation->messages
+            $summaryMessages = $conversation->messages
                 ->sortBy('created_at')
                 ->values();
 
-            $lastMessage = $messages->last();
+            $lastMessage = $summaryMessages->last();
+            $conversationId = (int) $conversation->id;
+            $loadedMessages = collect($loadedMessagesByConversation[$conversationId] ?? []);
+            $loadedMessages = $loadedMessages
+                ->sortBy('created_at')
+                ->values();
+            $isLoaded = array_key_exists($conversationId, $loadedMessagesByConversation);
 
             return [
-                'id' => (int) $conversation->id,
+                'id' => $conversationId,
                 'partnerId' => (int) ($partner?->id ?? 0),
                 'title' => $partner?->name ?? 'User',
                 'partnerEmail' => $partner?->email ?? '',
+                'blockedByMe' => isset($blockedByMeLookup[(int) ($partner?->id ?? 0)]),
+                'blockedByOther' => isset($blockedMeLookup[(int) ($partner?->id ?? 0)]),
                 'subtitle' => '',
                 'lastMessage' => $lastMessage ? $this->summarizeMessageForList($lastMessage) : 'No messages yet.',
                 'lastMessageAt' => optional($lastMessage?->created_at)->toIso8601String(),
                 'unreadCount' => (int) ($conversation->unread_count ?? 0),
                 'avatar' => $partner?->avatar_url ?? '/images/avatar-default.svg',
-                'messages' => $messages->map(fn (Message $message) => $this->transformMessage($message, $currentUserId))->values()->all(),
+                'messagesLoaded' => $isLoaded,
+                'hasMoreMessages' => (bool) ($hasMoreMessagesByConversation[$conversationId] ?? false),
+                'oldestLoadedMessageId' => (int) ($oldestLoadedMessageIdsByConversation[$conversationId] ?? 0),
+                'messages' => $loadedMessages->map(fn (Message $message) => $this->transformMessage($message, $currentUserId))->values()->all(),
             ];
         })->values()->all();
     }
 
+    /**
+     * @return array{messages: Collection<int, Message>, hasMoreMessages: bool, oldestLoadedMessageId: int|null}
+     */
+    private function loadConversationMessagesBatch(Conversation $conversation, ?int $beforeMessageId, int $limit): array
+    {
+        $query = Message::query()
+            ->where('conversation_id', (int) $conversation->id)
+            ->with([
+                'sender:id,name,avatar_path',
+                'attachments',
+                'replyTo' => fn ($replyQuery) => $replyQuery
+                    ->select(['id', 'conversation_id', 'sender_id', 'message'])
+                    ->with(['sender:id,name,avatar_path', 'attachments']),
+            ])
+            ->latest();
+
+        if ($beforeMessageId !== null) {
+            $query->where('id', '<', $beforeMessageId);
+        }
+
+        $messages = $query
+            ->limit($limit)
+            ->get()
+            ->sortBy('created_at')
+            ->values();
+
+        $oldestLoadedMessageId = $messages->isNotEmpty()
+            ? (int) $messages->first()->id
+            : null;
+
+        $hasMoreMessages = false;
+        if ($oldestLoadedMessageId !== null) {
+            $hasMoreMessages = Message::query()
+                ->where('conversation_id', (int) $conversation->id)
+                ->where('id', '<', $oldestLoadedMessageId)
+                ->exists();
+        }
+
+        return [
+            'messages' => $messages,
+            'hasMoreMessages' => $hasMoreMessages,
+            'oldestLoadedMessageId' => $oldestLoadedMessageId,
+        ];
+    }
+
     private function transformMessage(Message $message, int $currentUserId): array
     {
+        $repliedMessage = $message->replyTo;
+
         return [
             'id' => (int) $message->id,
             'senderId' => (int) $message->sender_id,
@@ -296,6 +721,18 @@ class ChatController extends Controller
                 ? 'You'
                 : ($message->sender?->name ?? 'User'),
             'text' => $message->message,
+            'replyToMessageId' => $message->reply_to_message_id ? (int) $message->reply_to_message_id : null,
+            'repliedMessage' => $repliedMessage
+                ? [
+                    'id' => (int) $repliedMessage->id,
+                    'senderId' => (int) $repliedMessage->sender_id,
+                    'senderName' => (int) $repliedMessage->sender_id === $currentUserId
+                        ? 'You'
+                        : ($repliedMessage->sender?->name ?? 'User'),
+                    'text' => (string) ($repliedMessage->message ?? ''),
+                    'hasAttachments' => $repliedMessage->attachments->isNotEmpty(),
+                ]
+                : null,
             'status' => (int) $message->sender_id === $currentUserId
                 ? ($message->is_read ? 'Seen' : 'Delivered')
                 : 'Delivered',
@@ -332,6 +769,38 @@ class ChatController extends Controller
         }
 
         return (string) ($message->message ?: 'No messages yet.');
+    }
+
+    private function unreadMessagesCountForUser(int $userId): int
+    {
+        return Message::query()
+            ->where('is_read', false)
+            ->where('sender_id', '!=', $userId)
+            ->whereHas('conversation', function ($query) use ($userId) {
+                $query->where('buyer_id', $userId)
+                    ->orWhere('seller_id', $userId);
+            })
+            ->count();
+    }
+
+    private function broadcastUnreadCount(int $userId): void
+    {
+        $count = $this->unreadMessagesCountForUser($userId);
+        $this->broadcastSafely(fn () => broadcast(new UnreadMessagesCountUpdated($userId, $count)));
+    }
+
+    private function isBlockedBetween(int $firstUserId, int $secondUserId): bool
+    {
+        return UserBlock::query()
+            ->where(function ($query) use ($firstUserId, $secondUserId) {
+                $query->where('blocker_id', $firstUserId)
+                    ->where('blocked_id', $secondUserId);
+            })
+            ->orWhere(function ($query) use ($firstUserId, $secondUserId) {
+                $query->where('blocker_id', $secondUserId)
+                    ->where('blocked_id', $firstUserId);
+            })
+            ->exists();
     }
 
     private function broadcastSafely(callable $callback): bool

@@ -1,0 +1,243 @@
+<script setup>
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import DangerButton from '@/Components/DangerButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import UiModal from '@/Components/UI/Modal.vue';
+import { Head, router } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+
+const props = defineProps({
+    blockedUsers: {
+        type: Object,
+        default: () => ({
+            data: [],
+            current_page: 1,
+            last_page: 1,
+            total: 0,
+        }),
+    },
+    filters: {
+        type: Object,
+        default: () => ({
+            q: '',
+        }),
+    },
+});
+
+const localBlockedUsers = ref(Array.isArray(props.blockedUsers?.data) ? [...props.blockedUsers.data] : []);
+const localTotal = ref(Number(props.blockedUsers?.total || 0));
+const confirmingUnblockUser = ref(null);
+const isSubmitting = ref(false);
+const searchTerm = ref(String(props.filters?.q || ''));
+
+const blockedCountLabel = computed(() => {
+    const count = localTotal.value;
+    return count === 1 ? '1 blocked user' : `${count} blocked users`;
+});
+
+const currentPage = computed(() => Number(props.blockedUsers?.current_page || 1));
+const lastPage = computed(() => Number(props.blockedUsers?.last_page || 1));
+const hasPreviousPage = computed(() => currentPage.value > 1);
+const hasNextPage = computed(() => currentPage.value < lastPage.value);
+
+watch(() => props.blockedUsers, (next) => {
+    localBlockedUsers.value = Array.isArray(next?.data) ? [...next.data] : [];
+    localTotal.value = Number(next?.total || 0);
+}, { deep: true });
+
+watch(() => props.filters?.q, (next) => {
+    searchTerm.value = String(next || '');
+});
+
+const runSearch = () => {
+    router.get(route('blocked-users.index'), {
+        q: searchTerm.value || undefined,
+    }, {
+        preserveScroll: true,
+        preserveState: true,
+        replace: true,
+    });
+};
+
+const clearSearch = () => {
+    if (!searchTerm.value) {
+        return;
+    }
+
+    searchTerm.value = '';
+    runSearch();
+};
+
+const goToPage = (page) => {
+    const targetPage = Number(page || 1);
+    if (targetPage < 1 || targetPage > lastPage.value || targetPage === currentPage.value) {
+        return;
+    }
+
+    router.get(route('blocked-users.index'), {
+        q: searchTerm.value || undefined,
+        page: targetPage,
+    }, {
+        preserveScroll: true,
+        preserveState: true,
+        replace: true,
+    });
+};
+
+const openUnblockModal = (user) => {
+    confirmingUnblockUser.value = user;
+};
+
+const closeUnblockModal = () => {
+    if (isSubmitting.value) {
+        return;
+    }
+
+    confirmingUnblockUser.value = null;
+};
+
+const confirmUnblock = () => {
+    const target = confirmingUnblockUser.value;
+    if (!target || !target.id) {
+        return;
+    }
+
+    isSubmitting.value = true;
+
+    window.axios.delete(route('blocked-users.destroy', target.id)).then(() => {
+        localBlockedUsers.value = localBlockedUsers.value.filter((item) => Number(item.id) !== Number(target.id));
+        localTotal.value = Math.max(0, localTotal.value - 1);
+
+        window.dispatchEvent(new CustomEvent('app:toast', {
+            detail: {
+                type: 'success',
+                message: `${target.name || 'User'} has been unblocked.`,
+                timeout: 2600,
+            },
+        }));
+
+        confirmingUnblockUser.value = null;
+    }).catch(() => {
+        window.dispatchEvent(new CustomEvent('app:toast', {
+            detail: {
+                type: 'error',
+                message: 'Unable to unblock this user right now.',
+                timeout: 3200,
+            },
+        }));
+    }).finally(() => {
+        isSubmitting.value = false;
+    });
+};
+</script>
+
+<template>
+    <Head title="Blocked Users" />
+
+    <AuthenticatedLayout>
+        <template #header>
+            <h2 class="text-xl font-semibold leading-tight text-slate-900 dark:text-slate-100">Blocked users</h2>
+        </template>
+
+        <section class="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
+            <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
+                <p class="text-sm text-slate-600 dark:text-slate-300">
+                    People you block are hidden from your conversation list and cannot send you new chat messages.
+                </p>
+                <p class="mt-2 text-xs font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+                    {{ blockedCountLabel }}
+                </p>
+
+                <div class="mt-4 flex flex-wrap items-center gap-2">
+                    <input
+                        v-model="searchTerm"
+                        type="search"
+                        placeholder="Search by name or email"
+                        class="h-10 min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:ring-emerald-900/40"
+                        @keydown.enter.prevent="runSearch"
+                    >
+                    <SecondaryButton type="button" @click="runSearch">
+                        Search
+                    </SecondaryButton>
+                    <SecondaryButton type="button" @click="clearSearch">
+                        Clear
+                    </SecondaryButton>
+                </div>
+            </div>
+
+            <div
+                v-if="localBlockedUsers.length"
+                class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700"
+            >
+                <ul class="divide-y divide-slate-200 dark:divide-slate-800">
+                    <li
+                        v-for="user in localBlockedUsers"
+                        :key="user.id"
+                        class="flex flex-wrap items-center justify-between gap-3 p-4"
+                    >
+                        <div class="flex min-w-0 items-center gap-3">
+                            <img
+                                :src="user.avatar || '/images/avatar-default.svg'"
+                                :alt="user.name"
+                                class="h-11 w-11 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-700"
+                            >
+                            <div class="min-w-0">
+                                <p class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ user.name || 'User' }}</p>
+                                <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ user.email || 'No email available' }}</p>
+                            </div>
+                        </div>
+
+                        <DangerButton type="button" @click="openUnblockModal(user)">
+                            Unblock
+                        </DangerButton>
+                    </li>
+                </ul>
+            </div>
+
+            <div
+                v-else
+                class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900"
+            >
+                <p class="text-sm text-slate-600 dark:text-slate-300">No blocked users yet.</p>
+            </div>
+
+            <div
+                v-if="lastPage > 1"
+                class="flex items-center justify-between rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700"
+            >
+                <SecondaryButton type="button" :disabled="!hasPreviousPage" @click="goToPage(currentPage - 1)">
+                    Previous
+                </SecondaryButton>
+                <p class="text-xs font-medium uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
+                    Page {{ currentPage }} of {{ lastPage }}
+                </p>
+                <SecondaryButton type="button" :disabled="!hasNextPage" @click="goToPage(currentPage + 1)">
+                    Next
+                </SecondaryButton>
+            </div>
+
+            <UiModal
+                :show="Boolean(confirmingUnblockUser)"
+                title="Unblock user"
+                size="small"
+                @close="closeUnblockModal"
+            >
+                <p>
+                    Unblock <span class="font-semibold">{{ confirmingUnblockUser?.name || 'this user' }}</span>?
+                    They will appear in your chat list again.
+                </p>
+
+                <template #footer>
+                    <div class="flex justify-end gap-2">
+                        <SecondaryButton type="button" :disabled="isSubmitting" @click="closeUnblockModal">
+                            Cancel
+                        </SecondaryButton>
+                        <DangerButton type="button" :disabled="isSubmitting" @click="confirmUnblock">
+                            {{ isSubmitting ? 'Unblocking...' : 'Unblock' }}
+                        </DangerButton>
+                    </div>
+                </template>
+            </UiModal>
+        </section>
+    </AuthenticatedLayout>
+</template>
