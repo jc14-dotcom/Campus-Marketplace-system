@@ -10,6 +10,7 @@ use App\Events\UnreadMessagesCountUpdated;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\MessageAttachment;
+use App\Models\MessageReaction;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\UserBlock;
@@ -18,6 +19,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 use Inertia\Inertia;
@@ -26,6 +28,7 @@ use Inertia\Response;
 class ChatController extends Controller
 {
     private const INITIAL_MESSAGES_LIMIT = 40;
+    private ?bool $messageReactionsTableAvailable = null;
 
     public function index(Request $request): Response
     {
@@ -42,13 +45,7 @@ class ChatController extends Controller
                 'buyer:id,name,avatar_path',
                 'seller:id,name,avatar_path',
                 'messages' => fn ($query) => $query
-                    ->with([
-                        'sender:id,name,avatar_path',
-                        'attachments',
-                        'replyTo' => fn ($replyQuery) => $replyQuery
-                            ->select(['id', 'conversation_id', 'sender_id', 'message'])
-                            ->with(['sender:id,name,avatar_path', 'attachments']),
-                    ])
+                    ->with($this->messageQueryRelations())
                     ->latest()
                     ->limit(1),
             ])
@@ -342,13 +339,7 @@ class ChatController extends Controller
         }
 
         $message = Message::query()
-            ->with([
-                'sender:id,name,avatar_path',
-                'attachments',
-                'replyTo' => fn ($query) => $query
-                    ->select(['id', 'conversation_id', 'sender_id', 'message'])
-                    ->with(['sender:id,name,avatar_path', 'attachments']),
-            ])
+            ->with($this->messageQueryRelations())
             ->findOrFail($message->id);
 
         $broadcasted = $this->broadcastSafely(fn () => broadcast(new MessageSent($message, $conversation))->toOthers());
@@ -530,41 +521,60 @@ class ChatController extends Controller
 
         $emoji = trim((string) ($validated['emoji'] ?? ''));
 
-        if (
-            $emoji !== ''
-            && (int) ($message->reaction_user_id ?? 0) === $userId
-            && (string) ($message->reaction_emoji ?? '') === $emoji
-        ) {
-            $message->reaction_emoji = null;
-            $message->reaction_user_id = null;
-        } elseif ($emoji === '') {
-            if ((int) ($message->reaction_user_id ?? 0) === $userId) {
-                $message->reaction_emoji = null;
-                $message->reaction_user_id = null;
+        if ($this->messageReactionsEnabled()) {
+            /** @var MessageReaction|null $existingReaction */
+            $existingReaction = $message->reactions()
+                ->where('user_id', $userId)
+                ->first();
+
+            if ($emoji === '') {
+                $existingReaction?->delete();
+            } elseif ($existingReaction && (string) $existingReaction->emoji === $emoji) {
+                $existingReaction->delete();
+            } elseif ($existingReaction) {
+                $existingReaction->emoji = $emoji;
+                $existingReaction->save();
+            } else {
+                MessageReaction::query()->create([
+                    'message_id' => (int) $message->id,
+                    'user_id' => $userId,
+                    'emoji' => $emoji,
+                ]);
             }
         } else {
-            $message->reaction_emoji = $emoji;
-            $message->reaction_user_id = $userId;
+            // Fallback path for environments where the new table has not been migrated yet.
+            if (
+                $emoji !== ''
+                && (int) ($message->reaction_user_id ?? 0) === $userId
+                && (string) ($message->reaction_emoji ?? '') === $emoji
+            ) {
+                $message->reaction_emoji = null;
+                $message->reaction_user_id = null;
+            } elseif ($emoji === '') {
+                if ((int) ($message->reaction_user_id ?? 0) === $userId) {
+                    $message->reaction_emoji = null;
+                    $message->reaction_user_id = null;
+                }
+            } else {
+                $message->reaction_emoji = $emoji;
+                $message->reaction_user_id = $userId;
+            }
+
+            $message->save();
         }
 
-        $message->save();
+        $message = Message::query()
+            ->with($this->messageQueryRelations())
+            ->findOrFail((int) $message->id);
+
+        $reactionPayload = $this->buildReactionPayload($message, $userId);
 
         $this->broadcastSafely(fn () => broadcast(new MessageReactionUpdated(
             (int) $conversation->id,
             (int) $message->id,
-            $message->reaction_emoji ? (string) $message->reaction_emoji : null,
-            $message->reaction_user_id ? (int) $message->reaction_user_id : null,
+            $reactionPayload['reactions'],
+            $reactionPayload['reactionEmoji'] !== '' ? $reactionPayload['reactionEmoji'] : null,
         ))->toOthers());
-
-        $message = Message::query()
-            ->with([
-                'sender:id,name,avatar_path',
-                'attachments',
-                'replyTo' => fn ($query) => $query
-                    ->select(['id', 'conversation_id', 'sender_id', 'message'])
-                    ->with(['sender:id,name,avatar_path', 'attachments']),
-            ])
-            ->findOrFail((int) $message->id);
 
         return response()->json([
             'conversationId' => (int) $conversation->id,
@@ -619,13 +629,7 @@ class ChatController extends Controller
         }
 
         $forwardedMessage = Message::query()
-            ->with([
-                'sender:id,name,avatar_path',
-                'attachments',
-                'replyTo' => fn ($query) => $query
-                    ->select(['id', 'conversation_id', 'sender_id', 'message'])
-                    ->with(['sender:id,name,avatar_path', 'attachments']),
-            ])
+            ->with($this->messageQueryRelations())
             ->findOrFail((int) $forwardedMessage->id);
 
         $broadcasted = $this->broadcastSafely(fn () => broadcast(new MessageSent($forwardedMessage, $targetConversation))->toOthers());
@@ -728,13 +732,7 @@ class ChatController extends Controller
     {
         $query = Message::query()
             ->where('conversation_id', (int) $conversation->id)
-            ->with([
-                'sender:id,name,avatar_path',
-                'attachments',
-                'replyTo' => fn ($replyQuery) => $replyQuery
-                    ->select(['id', 'conversation_id', 'sender_id', 'message'])
-                    ->with(['sender:id,name,avatar_path', 'attachments']),
-            ])
+            ->with($this->messageQueryRelations())
             ->latest();
 
         if ($beforeMessageId !== null) {
@@ -769,6 +767,8 @@ class ChatController extends Controller
     private function transformMessage(Message $message, int $currentUserId): array
     {
         $repliedMessage = $message->replyTo;
+        $repliedAttachment = $repliedMessage?->attachments?->first();
+        $reactionPayload = $this->buildReactionPayload($message, $currentUserId);
 
         return [
             'id' => (int) $message->id,
@@ -787,24 +787,21 @@ class ChatController extends Controller
                         : ($repliedMessage->sender?->name ?? 'User'),
                     'text' => (string) ($repliedMessage->message ?? ''),
                     'hasAttachments' => $repliedMessage->attachments->isNotEmpty(),
+                    'attachmentPreview' => $repliedAttachment
+                        ? [
+                            'name' => (string) ($repliedAttachment->original_name ?? 'Attachment'),
+                            'url' => Storage::url((string) $repliedAttachment->file_path),
+                            'isImage' => str_starts_with((string) ($repliedAttachment->mime_type ?? ''), 'image/'),
+                        ]
+                        : null,
                 ]
                 : null,
             'status' => (int) $message->sender_id === $currentUserId
                 ? ($message->is_read ? 'Seen' : 'Delivered')
                 : 'Delivered',
-            'reactionEmoji' => (string) ($message->reaction_emoji ?? ''),
-            'reaction' => $message->reaction_emoji
-                ? [
-                    'emoji' => (string) $message->reaction_emoji,
-                    'userId' => (int) ($message->reaction_user_id ?? 0),
-                ]
-                : null,
-            'reactions' => $message->reaction_emoji
-                ? [[
-                    'emoji' => (string) $message->reaction_emoji,
-                    'userId' => (int) ($message->reaction_user_id ?? 0),
-                ]]
-                : [],
+            'reactionEmoji' => $reactionPayload['reactionEmoji'],
+            'reaction' => $reactionPayload['reaction'],
+            'reactions' => $reactionPayload['reactions'],
             'createdAt' => optional($message->created_at)->toIso8601String(),
             'avatar' => $message->sender?->avatar_url ?? '/images/avatar-default.svg',
             'attachments' => $message->attachments->map(fn (MessageAttachment $attachment) => [
@@ -817,6 +814,100 @@ class ChatController extends Controller
                 'isAudio' => str_starts_with((string) $attachment->mime_type, 'audio/'),
             ])->values()->all(),
         ];
+    }
+
+    private function buildReactionPayload(Message $message, int $currentUserId): array
+    {
+        if (! $this->messageReactionsEnabled()) {
+            $legacyEmoji = trim((string) ($message->reaction_emoji ?? ''));
+            $legacyUserId = (int) ($message->reaction_user_id ?? 0);
+            $legacyList = ($legacyEmoji !== '' && $legacyUserId > 0)
+                ? [[
+                    'emoji' => $legacyEmoji,
+                    'userId' => $legacyUserId,
+                    'userName' => $legacyUserId === $currentUserId ? 'You' : 'User',
+                    'userAvatar' => '/images/avatar-default.svg',
+                ]]
+                : [];
+
+            $legacyFirst = $legacyList[0] ?? null;
+
+            return [
+                'reactionEmoji' => (string) ($legacyFirst['emoji'] ?? ''),
+                'reaction' => $legacyFirst
+                    ? [
+                        'emoji' => (string) ($legacyFirst['emoji'] ?? ''),
+                        'userId' => (int) ($legacyFirst['userId'] ?? 0),
+                    ]
+                    : null,
+                'reactions' => $legacyList,
+            ];
+        }
+
+        $reactions = $message->relationLoaded('reactions')
+            ? $message->reactions
+            : $message->reactions()->with(['user:id,name,avatar_path'])->orderBy('id')->get();
+
+        $list = $reactions
+            ->map(function (MessageReaction $reaction) use ($currentUserId) {
+                $userId = (int) $reaction->user_id;
+                $userName = $userId === $currentUserId
+                    ? 'You'
+                    : (string) ($reaction->user?->name ?? 'User');
+
+                return [
+                    'emoji' => (string) $reaction->emoji,
+                    'userId' => $userId,
+                    'userName' => $userName,
+                    'userAvatar' => $reaction->user?->avatar_url ?? '/images/avatar-default.svg',
+                ];
+            })
+            ->values()
+            ->all();
+
+        // Keep legacy single-reaction fields for compatibility with existing clients.
+        $first = $list[0] ?? null;
+
+        return [
+            'reactionEmoji' => (string) ($first['emoji'] ?? ''),
+            'reaction' => $first
+                ? [
+                    'emoji' => (string) ($first['emoji'] ?? ''),
+                    'userId' => (int) ($first['userId'] ?? 0),
+                ]
+                : null,
+            'reactions' => $list,
+        ];
+    }
+
+    private function messageReactionsEnabled(): bool
+    {
+        if ($this->messageReactionsTableAvailable !== null) {
+            return $this->messageReactionsTableAvailable;
+        }
+
+        $this->messageReactionsTableAvailable = Schema::hasTable('message_reactions');
+
+        return $this->messageReactionsTableAvailable;
+    }
+
+    private function messageQueryRelations(): array
+    {
+        $relations = [
+            'sender:id,name,avatar_path',
+            'attachments',
+            'replyTo' => fn ($replyQuery) => $replyQuery
+                ->select(['id', 'conversation_id', 'sender_id', 'message'])
+                ->with(['sender:id,name,avatar_path', 'attachments']),
+        ];
+
+        if ($this->messageReactionsEnabled()) {
+            $relations['reactions'] = fn ($reactionQuery) => $reactionQuery
+                ->orderBy('id')
+                ->with(['user:id,name,avatar_path']);
+        }
+
+        return $relations;
     }
 
     private function summarizeMessageForList(Message $message): string

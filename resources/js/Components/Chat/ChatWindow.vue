@@ -1,6 +1,7 @@
 <template>
-	<section class="grid gap-4 md:grid-cols-[320px_1fr]" :class="showInfoPanel ? 'xl:grid-cols-[320px_1fr_280px]' : ''">
+	<section class="grid gap-4" :class="layoutClass">
 		<ConversationList
+			v-if="showConversationPane"
 			v-model="selectedConversationId"
 			:conversations="conversations"
 			:typing-by-conversation="typingByConversation"
@@ -8,10 +9,19 @@
 			@select="handleSelect"
 		/>
 
-		<div class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/85 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/80">
+		<div v-if="showChatPane" class="overflow-hidden rounded-2xl border border-slate-200/80 bg-white/85 shadow-sm backdrop-blur dark:border-slate-700 dark:bg-slate-900/80">
 			<div class="border-b border-slate-700/80 bg-slate-900 px-4 py-3">
 				<div class="flex items-center justify-between gap-3">
 					<div class="flex items-center gap-3">
+						<button
+							v-if="isCompactViewport"
+							type="button"
+							class="rounded-full p-2 text-blue-400 transition hover:bg-slate-800 hover:text-blue-300"
+							@click="goBackToConversationList"
+						>
+							<span class="sr-only">Back to conversations</span>
+							<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m15 6-6 6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+						</button>
 						<img class="h-10 w-10 rounded-full object-cover ring-2 ring-slate-600/70" :src="activeConversationAvatar" :alt="activeConversationTitle">
 						<div>
 							<h2 class="text-xl leading-tight font-bold text-white">{{ activeConversationTitle }}</h2>
@@ -30,7 +40,7 @@
 							<span class="sr-only">Video</span>
 							<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="6" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="m15 10 6-3v10l-6-3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
 						</button>
-						<button type="button" class="rounded-full p-2 text-blue-500 transition hover:bg-slate-800 hover:text-blue-400" @click="toggleInfoPanel">
+						<button type="button" class="rounded-full p-2 text-blue-500 transition hover:bg-slate-800 hover:text-blue-400" @click="handleInfoClick">
 							<span class="sr-only">Conversation info</span>
 							<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 10v6m0-8h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
 						</button>
@@ -49,18 +59,24 @@
 				<div ref="messagesContainer" class="flex flex-col p-4 h-[56vh] overflow-auto bg-slate-50/60 dark:bg-slate-950/40 md:h-[62vh]" @scroll="handleScroll">
 					<p v-if="isLoadingOlder" class="text-center text-xs text-slate-500 dark:text-slate-400">Loading older messages...</p>
 
-					<ChatBubble
+					<div
 						v-for="(message, index) in activeMessages"
+						:id="`chat-message-${message.id}`"
 						:key="message.id"
-						:message="message"
-						:current-user-id="currentUserId"
-						:is-group-start="isGroupStart(index)"
-						:is-group-end="isGroupEnd(index)"
-						:show-time-divider="showTimeDivider(index)"
-						:is-latest="index === (activeMessages.length - 1)"
-						@action="handleMessageAction"
-						@retry="handleRetryMessage"
-					/>
+					>
+						<ChatBubble
+							:message="message"
+							:current-user-id="currentUserId"
+							:is-group-start="isGroupStart(index)"
+							:is-group-end="isGroupEnd(index)"
+							:show-time-divider="showTimeDivider(index)"
+							:is-latest="index === (activeMessages.length - 1)"
+							:is-reply-target-highlighted="Number(highlightedReplyTargetId || 0) === Number(message.id)"
+							@action="handleMessageAction"
+							@retry="handleRetryMessage"
+							@media-load="handleBubbleMediaLoad"
+						/>
+					</div>
 					<p v-if="typingLabel" class="text-xs text-slate-500 dark:text-slate-400">{{ typingLabel }}</p>
 				</div>
 
@@ -103,7 +119,16 @@
 			/>
 		</div>
 
-		<aside v-if="showInfoPanel && activeConversation" class="relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 p-4 text-slate-100 shadow-xl">
+		<aside v-if="showInfoPane && activeConversation" class="relative overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 p-4 text-slate-100 shadow-xl">
+			<button
+				v-if="isCompactViewport"
+				type="button"
+				class="absolute left-3 top-3 rounded-md p-1.5 text-slate-300 transition hover:bg-slate-800 hover:text-slate-100"
+				@click="goBackToChatFromInfo"
+			>
+				<span class="sr-only">Back to chat</span>
+				<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m15 6-6 6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+			</button>
 			<button type="button" class="absolute right-3 top-3 rounded-md p-1.5 text-slate-400 transition hover:bg-slate-800 hover:text-slate-200" @click="toggleInfoPanel">
 				<span class="sr-only">Close contact panel</span>
 				<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -204,6 +229,85 @@
 				</button>
 			</div>
 		</aside>
+
+		<Teleport to="body">
+			<Transition
+				enter-active-class="transition ease-out duration-200"
+				enter-from-class="opacity-0"
+				enter-to-class="opacity-100"
+				leave-active-class="transition ease-in duration-150"
+				leave-from-class="opacity-100"
+				leave-to-class="opacity-0"
+			>
+				<div v-if="reactionDetailsOpen" class="fixed inset-0 z-[220] flex items-center justify-center p-4">
+					<div class="absolute inset-0 bg-black/70" @click="closeReactionDetails" />
+
+					<div class="relative z-10 w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+						<div class="flex items-center justify-between border-b border-slate-700/80 px-5 py-4">
+							<h3 class="text-lg font-semibold">Message reactions</h3>
+							<button
+								type="button"
+								class="rounded-full bg-slate-700/80 p-2 text-slate-200 transition hover:bg-slate-600"
+								@click="closeReactionDetails"
+							>
+								<span class="sr-only">Close reaction details</span>
+								<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+									<path d="M6 18 18 6M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+								</svg>
+							</button>
+						</div>
+
+						<div class="px-5 pt-4">
+							<div class="flex flex-wrap rounded-full border border-slate-700/80 bg-slate-900/50 p-1">
+								<button
+									type="button"
+									class="rounded-full px-4 py-1.5 text-sm font-semibold transition"
+									:class="reactionDetailsFilter === 'all' ? 'bg-slate-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+									@click="reactionDetailsFilter = 'all'"
+								>
+									All {{ reactionDetailsEntries.length }}
+								</button>
+
+								<button
+									v-for="group in reactionDetailsGroups"
+									:key="group.emoji"
+									type="button"
+									class="rounded-full px-4 py-1.5 text-sm font-semibold transition"
+									:class="reactionDetailsFilter === group.emoji ? 'bg-slate-600 text-white' : 'text-slate-300 hover:bg-slate-800'"
+									@click="reactionDetailsFilter = group.emoji"
+								>
+									{{ group.emoji }} {{ group.count }}
+								</button>
+							</div>
+						</div>
+
+						<div class="max-h-[50vh] overflow-y-auto px-5 py-4">
+							<div
+								v-for="entry in filteredReactionDetailsEntries"
+								:key="entry.id"
+								class="flex items-center justify-between rounded-xl px-2 py-2"
+								:class="entry.isMine ? 'cursor-pointer hover:bg-slate-800/80' : ''"
+								@click="removeOwnReactionFromModal(entry)"
+							>
+								<div class="flex items-center gap-3">
+									<img class="h-10 w-10 rounded-full object-cover" :src="entry.avatar" :alt="entry.userName">
+									<div>
+										<p class="text-sm font-semibold text-slate-100">{{ entry.userName }}</p>
+										<p class="text-xs text-slate-400">{{ entry.isMine ? 'Click to remove' : 'Reacted to this message' }}</p>
+									</div>
+								</div>
+
+								<span class="text-2xl leading-none">{{ entry.emoji }}</span>
+							</div>
+
+							<p v-if="!filteredReactionDetailsEntries.length" class="py-8 text-center text-sm text-slate-400">
+								No reactions found for this filter.
+							</p>
+						</div>
+					</div>
+				</div>
+			</Transition>
+		</Teleport>
 	</section>
 </template>
 
@@ -217,6 +321,14 @@ const props = defineProps({
 	conversations: {
 		type: Array,
 		default: () => [],
+	},
+	currentUserName: {
+		type: String,
+		default: 'You',
+	},
+	currentUserAvatar: {
+		type: String,
+		default: '/images/avatar-default.svg',
 	},
 	currentUserId: {
 		type: [Number, String],
@@ -268,11 +380,37 @@ const messageInputRef = ref(null);
 const shouldAutoScroll = ref(true);
 const scrollAnimationActive = ref(false);
 const jumpClickAnimationActive = ref(false);
+const reactionDetailsOpen = ref(false);
+const reactionDetailsMessage = ref(null);
+const reactionDetailsFilter = ref('all');
+const highlightedReplyTargetId = ref(null);
+const isCompactViewport = ref(false);
+const compactView = ref('list');
 const lastAutoLoadAt = ref(0);
 const AUTO_LOAD_TOP_THRESHOLD = 56;
 const AUTO_LOAD_COOLDOWN_MS = 700;
 let scrollAnimationTimer = null;
 let jumpClickAnimationTimer = null;
+let replyTargetHighlightTimer = null;
+
+const updateViewportState = () => {
+	const wasCompact = isCompactViewport.value;
+	isCompactViewport.value = typeof window !== 'undefined' && window.innerWidth < 768;
+
+	if (!isCompactViewport.value) {
+		compactView.value = 'chat';
+		return;
+	}
+
+	if (!wasCompact) {
+		if (showInfoPanel.value && activeConversation.value) {
+			compactView.value = 'info';
+			return;
+		}
+
+		compactView.value = selectedConversationId.value ? 'chat' : 'list';
+	}
+};
 
 watch(() => props.initialConversationId, (nextValue) => {
 	if (nextValue != null) {
@@ -296,6 +434,46 @@ watch(() => props.conversations, (nextConversations) => {
 
 const activeConversation = computed(() => {
 	return props.conversations.find((item) => item.id === selectedConversationId.value) || null;
+});
+
+const layoutClass = computed(() => {
+	if (isCompactViewport.value) {
+		return 'grid-cols-1';
+	}
+
+	if (showInfoPanel.value) {
+		return 'md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_280px]';
+	}
+
+	return 'md:grid-cols-[320px_minmax(0,1fr)]';
+});
+
+const showConversationPane = computed(() => {
+	if (!isCompactViewport.value) {
+		return true;
+	}
+
+	return compactView.value === 'list';
+});
+
+const showChatPane = computed(() => {
+	if (!isCompactViewport.value) {
+		return true;
+	}
+
+	return compactView.value === 'chat';
+});
+
+const showInfoPane = computed(() => {
+	if (!showInfoPanel.value) {
+		return false;
+	}
+
+	if (!isCompactViewport.value) {
+		return true;
+	}
+
+	return compactView.value === 'info';
 });
 
 const activeConversationTitle = computed(() => activeConversation.value?.title || 'Conversation');
@@ -417,6 +595,91 @@ const showJumpToLatestButton = computed(() => {
 	return Boolean(activeConversation.value && activeMessages.value.length > 0 && !shouldAutoScroll.value);
 });
 
+const reactionDetailsEntries = computed(() => {
+	const message = reactionDetailsMessage.value;
+	if (!message) {
+		return [];
+	}
+
+	const sourceList = Array.isArray(message.reactions) && message.reactions.length
+		? message.reactions
+		: (message.reaction?.emoji || message.reactionEmoji
+			? [{
+				emoji: String(message.reaction?.emoji || message.reactionEmoji || '').trim(),
+				userId: Number(message.reaction?.userId || 0),
+			}]
+			: []);
+
+	const participants = new Map();
+	participants.set(Number(props.currentUserId), {
+		name: String(props.currentUserName || 'You'),
+		avatar: String(props.currentUserAvatar || '/images/avatar-default.svg'),
+	});
+
+	if (activeConversation.value?.partnerId) {
+		participants.set(Number(activeConversation.value.partnerId), {
+			name: String(activeConversation.value.title || 'User'),
+			avatar: String(activeConversation.value.avatar || '/images/avatar-default.svg'),
+		});
+	}
+
+	for (const item of activeMessages.value) {
+		const senderId = Number(item.senderId || 0);
+		if (!senderId || participants.has(senderId)) {
+			continue;
+		}
+
+		participants.set(senderId, {
+			name: String(item.senderName || 'User'),
+			avatar: String(item.avatar || '/images/avatar-default.svg'),
+		});
+	}
+
+	return sourceList
+		.map((entry, index) => {
+			const emoji = String(entry?.emoji || '').trim();
+			if (!emoji) {
+				return null;
+			}
+
+			const userId = Number(entry?.userId || 0);
+			const participant = participants.get(userId) || {
+				name: userId ? 'User' : 'Unknown user',
+				avatar: '/images/avatar-default.svg',
+			};
+			const explicitName = String(entry?.userName || '').trim();
+			const explicitAvatar = String(entry?.userAvatar || '').trim();
+
+			return {
+				id: `${emoji}-${userId}-${index}`,
+				emoji,
+				userId,
+				userName: explicitName || participant.name,
+				avatar: explicitAvatar || participant.avatar,
+				isMine: userId === Number(props.currentUserId),
+			};
+		})
+		.filter(Boolean);
+});
+
+const reactionDetailsGroups = computed(() => {
+	const summary = new Map();
+
+	for (const entry of reactionDetailsEntries.value) {
+		summary.set(entry.emoji, Number(summary.get(entry.emoji) || 0) + 1);
+	}
+
+	return Array.from(summary.entries()).map(([emoji, count]) => ({ emoji, count }));
+});
+
+const filteredReactionDetailsEntries = computed(() => {
+	if (reactionDetailsFilter.value === 'all') {
+		return reactionDetailsEntries.value;
+	}
+
+	return reactionDetailsEntries.value.filter((entry) => entry.emoji === reactionDetailsFilter.value);
+});
+
 const scrollToBottom = async (force = false, smooth = false) => {
 	await nextTick();
 
@@ -439,17 +702,36 @@ const scrollToBottom = async (force = false, smooth = false) => {
 	messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
 };
 
+const lockToBottomAfterLayout = () => {
+	// Image attachments can change layout after initial render; re-apply bottom lock.
+	scrollToBottom(true);
+
+	if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+		window.requestAnimationFrame(() => {
+			scrollToBottom(true);
+		});
+	}
+
+	setTimeout(() => {
+		scrollToBottom(true);
+	}, 90);
+
+	setTimeout(() => {
+		scrollToBottom(true);
+	}, 220);
+};
+
 watch(() => selectedConversationId.value, () => {
 	shouldAutoScroll.value = true;
 	lastAutoLoadAt.value = 0;
 	replyPreview.value = null;
-	scrollToBottom(true);
+	lockToBottomAfterLayout();
 });
 
 watch(() => activeConversation.value?.id, () => {
 	shouldAutoScroll.value = true;
 	replyPreview.value = null;
-	scrollToBottom(true);
+	lockToBottomAfterLayout();
 });
 
 watch(() => props.composerAction?.token, async () => {
@@ -477,6 +759,13 @@ watch(() => props.composerAction?.token, async () => {
 		senderName: String(sourceMessage.senderName || 'User'),
 		text: String(sourceMessage.text || '').replace(/\s+/g, ' ').trim(),
 		hasAttachments: Boolean(Array.isArray(sourceMessage.attachments) && sourceMessage.attachments.length),
+		attachmentPreview: Array.isArray(sourceMessage.attachments) && sourceMessage.attachments.length
+			? {
+				name: String(sourceMessage.attachments[0]?.name || 'Attachment'),
+				url: String(sourceMessage.attachments[0]?.url || '#'),
+				isImage: Boolean(sourceMessage.attachments[0]?.isImage || false),
+			}
+			: null,
 	};
 
 	await nextTick();
@@ -484,11 +773,15 @@ watch(() => props.composerAction?.token, async () => {
 });
 
 onMounted(() => {
+	updateViewportState();
+	window.addEventListener('resize', updateViewportState);
 	shouldAutoScroll.value = true;
-	scrollToBottom(true);
+	lockToBottomAfterLayout();
 });
 
 onBeforeUnmount(() => {
+	window.removeEventListener('resize', updateViewportState);
+
 	if (scrollAnimationTimer) {
 		clearTimeout(scrollAnimationTimer);
 		scrollAnimationTimer = null;
@@ -498,11 +791,20 @@ onBeforeUnmount(() => {
 		clearTimeout(jumpClickAnimationTimer);
 		jumpClickAnimationTimer = null;
 	}
+
+	if (replyTargetHighlightTimer) {
+		clearTimeout(replyTargetHighlightTimer);
+		replyTargetHighlightTimer = null;
+	}
 });
 
-watch(() => activeMessages.value.length, async () => {
-	scrollToBottom();
-});
+watch(activeMessages, async () => {
+	if (!shouldAutoScroll.value) {
+		return;
+	}
+
+	lockToBottomAfterLayout();
+}, { deep: true });
 
 watch(() => typingLabel.value, (nextValue) => {
 	if (!nextValue) {
@@ -565,6 +867,13 @@ const handleSend = (payload) => {
 			senderName: String(replyPreview.value.senderName || 'User'),
 			text: String(replyPreview.value.text || ''),
 			hasAttachments: Boolean(replyPreview.value.hasAttachments),
+			attachmentPreview: replyPreview.value.attachmentPreview
+				? {
+					name: String(replyPreview.value.attachmentPreview.name || 'Attachment'),
+					url: String(replyPreview.value.attachmentPreview.url || '#'),
+					isImage: Boolean(replyPreview.value.attachmentPreview.isImage || false),
+				}
+				: null,
 		}
 		: null;
 
@@ -583,6 +892,10 @@ const handleSend = (payload) => {
 
 const handleSelect = (conversationId) => {
 	selectedConversationId.value = conversationId;
+	if (isCompactViewport.value) {
+		showInfoPanel.value = false;
+		compactView.value = 'chat';
+	}
 	emit('select-conversation', conversationId);
 };
 
@@ -597,13 +910,66 @@ const handleRetryMessage = (messageId) => {
 	});
 };
 
-const handleMessageAction = ({ action, message, emoji }) => {
+const handleMessageAction = ({ action, message, emoji, targetMessageId }) => {
+	if (action === 'jump-reply-target') {
+		jumpToReplyTarget(targetMessageId);
+		return;
+	}
+
+	if (action === 'show-reactions') {
+		openReactionDetails(message);
+		return;
+	}
+
 	emit('message-action', {
 		action,
 		conversationId: selectedConversationId.value,
 		message,
 		emoji,
 	});
+};
+
+const handleBubbleMediaLoad = () => {
+	if (!messagesContainer.value) {
+		return;
+	}
+
+	const remaining = messagesContainer.value.scrollHeight - (messagesContainer.value.scrollTop + messagesContainer.value.clientHeight);
+
+	if (!shouldAutoScroll.value && remaining > 420) {
+		return;
+	}
+
+	// Keep bottom lock when image attachments load after initial render.
+	lockToBottomAfterLayout();
+};
+
+const jumpToReplyTarget = (targetMessageId) => {
+	const targetId = Number(targetMessageId || 0);
+	if (!targetId) {
+		return;
+	}
+
+	const targetElement = document.getElementById(`chat-message-${targetId}`);
+	if (!targetElement) {
+		return;
+	}
+
+	targetElement.scrollIntoView({
+		behavior: 'smooth',
+		block: 'center',
+		inline: 'nearest',
+	});
+
+	highlightedReplyTargetId.value = targetId;
+	if (replyTargetHighlightTimer) {
+		clearTimeout(replyTargetHighlightTimer);
+	}
+
+	replyTargetHighlightTimer = setTimeout(() => {
+		highlightedReplyTargetId.value = null;
+		replyTargetHighlightTimer = null;
+	}, 2200);
 };
 
 const handleTypingStart = () => {
@@ -624,6 +990,41 @@ const handleTypingStop = () => {
 
 const toggleInfoPanel = () => {
 	showInfoPanel.value = !showInfoPanel.value;
+
+	if (isCompactViewport.value) {
+		compactView.value = showInfoPanel.value ? 'info' : 'chat';
+	}
+};
+
+const handleInfoClick = () => {
+	if (!activeConversation.value) {
+		return;
+	}
+
+	if (isCompactViewport.value) {
+		showInfoPanel.value = true;
+		compactView.value = 'info';
+		return;
+	}
+
+	toggleInfoPanel();
+};
+
+const goBackToConversationList = () => {
+	if (!isCompactViewport.value) {
+		return;
+	}
+
+	showInfoPanel.value = false;
+	compactView.value = 'list';
+};
+
+const goBackToChatFromInfo = () => {
+	if (!isCompactViewport.value) {
+		return;
+	}
+
+	compactView.value = 'chat';
 };
 
 const emitHeaderAction = (action) => {
@@ -654,6 +1055,47 @@ const handleLoadOlderMessages = () => {
 
 const clearReplyPreview = () => {
 	replyPreview.value = null;
+};
+
+const openReactionDetails = (message) => {
+	const normalized = message || null;
+	if (!normalized) {
+		return;
+	}
+
+	const hasReactions = Boolean(
+		(Array.isArray(normalized.reactions) && normalized.reactions.length)
+		|| String(normalized.reaction?.emoji || normalized.reactionEmoji || '').trim()
+	);
+
+	if (!hasReactions) {
+		return;
+	}
+
+	reactionDetailsMessage.value = normalized;
+	reactionDetailsFilter.value = 'all';
+	reactionDetailsOpen.value = true;
+};
+
+const closeReactionDetails = () => {
+	reactionDetailsOpen.value = false;
+	reactionDetailsMessage.value = null;
+	reactionDetailsFilter.value = 'all';
+};
+
+const removeOwnReactionFromModal = (entry) => {
+	if (!entry?.isMine || !reactionDetailsMessage.value) {
+		return;
+	}
+
+	emit('message-action', {
+		action: 'react',
+		conversationId: selectedConversationId.value,
+		message: reactionDetailsMessage.value,
+		emoji: entry.emoji,
+	});
+
+	closeReactionDetails();
 };
 
 const scrollToLatest = () => {

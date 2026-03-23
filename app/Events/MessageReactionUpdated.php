@@ -17,8 +17,8 @@ class MessageReactionUpdated implements ShouldBroadcastNow
     public function __construct(
         public int $conversationId,
         public int $messageId,
+        public array $reactions,
         public ?string $reactionEmoji,
-        public ?int $reactionUserId,
     ) {}
 
     public function broadcastOn(): array
@@ -36,8 +36,8 @@ class MessageReactionUpdated implements ShouldBroadcastNow
         return [
             'conversationId' => $this->conversationId,
             'messageId' => $this->messageId,
+            'reactions' => $this->reactions,
             'reactionEmoji' => $this->reactionEmoji,
-            'reactionUserId' => $this->reactionUserId,
         ];
     }
 }

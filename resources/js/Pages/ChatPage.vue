@@ -278,6 +278,31 @@ const mergeServerMessage = (conversation, rawMessage) => {
 	return normalized;
 };
 
+const summarizeReactionEmoji = (reactions = []) => {
+	const list = Array.isArray(reactions) ? reactions : [];
+	return String(list[0]?.emoji || '').trim();
+};
+
+const applyReactionsToMessage = (message, reactions = []) => {
+	const normalizedReactions = (Array.isArray(reactions) ? reactions : [])
+		.map((reaction) => ({
+			emoji: String(reaction?.emoji || '').trim(),
+			userId: Number(reaction?.userId || 0),
+			userName: String(reaction?.userName || '').trim(),
+			userAvatar: String(reaction?.userAvatar || '').trim(),
+		}))
+		.filter((reaction) => reaction.emoji !== '' && reaction.userId > 0);
+
+	message.reactions = normalizedReactions;
+	message.reactionEmoji = summarizeReactionEmoji(normalizedReactions);
+	message.reaction = normalizedReactions[0]
+		? {
+			emoji: normalizedReactions[0].emoji,
+			userId: normalizedReactions[0].userId,
+		}
+		: null;
+};
+
 const loadConversationMessages = async (conversationId, { beforeMessageId = null, prepend = false } = {}) => {
 	const id = Number(conversationId || 0);
 	if (!id || loadingOlderByConversation.value[String(id)]) {
@@ -445,21 +470,19 @@ const handleMessageReactionUpdated = (eventPayload) => {
 		return;
 	}
 
-	const emoji = String(eventPayload?.reactionEmoji || '').trim();
-	const userId = Number(eventPayload?.reactionUserId || 0);
-	message.reactionEmoji = emoji;
-	message.reaction = emoji
-		? {
-			emoji,
-			userId,
-		}
-		: null;
-	message.reactions = emoji
+	if (Array.isArray(eventPayload?.reactions)) {
+		applyReactionsToMessage(message, eventPayload.reactions);
+		return;
+	}
+
+	const fallbackEmoji = String(eventPayload?.reactionEmoji || '').trim();
+	const fallbackUserId = Number(eventPayload?.reactionUserId || 0);
+	applyReactionsToMessage(message, fallbackEmoji && fallbackUserId
 		? [{
-			emoji,
-			userId,
+			emoji: fallbackEmoji,
+			userId: fallbackUserId,
 		}]
-		: [];
+		: []);
 };
 
 const applyTypingState = (conversationId, userName, isTyping) => {
@@ -596,6 +619,13 @@ const handleSend = ({ conversationId, text, attachments, replyToMessageId, reply
 				senderName: String(replyToMessage.senderName || 'User'),
 				text: String(replyToMessage.text || ''),
 				hasAttachments: Boolean(replyToMessage.hasAttachments),
+				attachmentPreview: replyToMessage.attachmentPreview
+					? {
+						name: String(replyToMessage.attachmentPreview.name || 'Attachment'),
+						url: String(replyToMessage.attachmentPreview.url || '#'),
+						isImage: Boolean(replyToMessage.attachmentPreview.isImage || false),
+					}
+					: null,
 			}
 			: null,
 		status: 'Sending',
@@ -941,9 +971,24 @@ const handleMessageAction = ({ action, conversationId, message, emoji }) => {
 			return;
 		}
 
-		// Optimistic toggle while request is in flight.
-		const previousReaction = String(targetMessage.reactionEmoji || '').trim();
-		targetMessage.reactionEmoji = previousReaction === reaction ? '' : reaction;
+		// Optimistic update scoped to this user only, preserving other users' reactions.
+		const myUserId = Number(props.currentUserId || 0);
+		const previousReactions = Array.isArray(targetMessage.reactions)
+			? targetMessage.reactions.map((item) => ({ ...item }))
+			: [];
+		const previousMine = previousReactions.find((item) => Number(item?.userId || 0) === myUserId);
+		const nextReactions = previousReactions.filter((item) => Number(item?.userId || 0) !== myUserId);
+
+		if (String(previousMine?.emoji || '').trim() !== reaction) {
+			nextReactions.push({
+				emoji: reaction,
+				userId: myUserId,
+				userName: String(currentUserName.value || 'You'),
+				userAvatar: String(currentUserAvatar.value || '/images/avatar-default.svg'),
+			});
+		}
+
+		applyReactionsToMessage(targetMessage, nextReactions);
 
 		window.axios.post(route('chat.messages.react', targetMessageId), {
 			emoji: reaction,
@@ -957,7 +1002,7 @@ const handleMessageAction = ({ action, conversationId, message, emoji }) => {
 				};
 			}
 		}).catch(() => {
-			targetMessage.reactionEmoji = previousReaction;
+			applyReactionsToMessage(targetMessage, previousReactions);
 			window.dispatchEvent(new CustomEvent('app:toast', {
 				detail: {
 					type: 'error',
@@ -1189,6 +1234,8 @@ const handlePanelAction = ({ action, conversationId, conversation }) => {
 			<ChatWindow
 				:conversations="normalizedConversations"
 				:current-user-id="props.currentUserId"
+				:current-user-name="currentUserName"
+				:current-user-avatar="currentUserAvatar"
 				:initial-conversation-id="props.initialConversationId"
 				:typing-by-conversation="typingByConversation"
 				:online-by-conversation="onlineByConversation"

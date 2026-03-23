@@ -54,4 +54,9 @@ class Message extends Model
     {
         return $this->belongsTo(User::class, 'reaction_user_id');
     }
+
+    public function reactions(): HasMany
+    {
+        return $this->hasMany(MessageReaction::class);
+    }
 }

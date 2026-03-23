@@ -34,6 +34,7 @@ class MessageSent implements ShouldBroadcastNow
     public function broadcastWith(): array
     {
         $repliedMessage = $this->message->replyTo;
+        $repliedAttachment = $repliedMessage?->attachments?->first();
 
         return [
             'conversationId' => (int) $this->conversation->id,
@@ -50,6 +51,13 @@ class MessageSent implements ShouldBroadcastNow
                         'senderName' => $repliedMessage->sender?->name ?? 'User',
                         'text' => (string) ($repliedMessage->message ?? ''),
                         'hasAttachments' => $repliedMessage->attachments->isNotEmpty(),
+                        'attachmentPreview' => $repliedAttachment
+                            ? [
+                                'name' => (string) ($repliedAttachment->original_name ?? 'Attachment'),
+                                'url' => Storage::url((string) $repliedAttachment->file_path),
+                                'isImage' => str_starts_with((string) ($repliedAttachment->mime_type ?? ''), 'image/'),
+                            ]
+                            : null,
                     ]
                     : null,
                 'status' => 'Delivered',

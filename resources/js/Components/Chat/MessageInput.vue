@@ -5,9 +5,24 @@
 			class="rounded-xl border-l-4 border-emerald-500 bg-slate-100/90 px-3 py-2 text-left dark:bg-slate-800/90"
 		>
 			<div class="flex items-start justify-between gap-3">
-				<div class="min-w-0">
+				<div class="min-w-0 flex items-start gap-2">
+					<img
+						v-if="replyAttachmentPreview?.isImage"
+						:src="replyAttachmentPreview.url"
+						:alt="replyAttachmentPreview.name || 'Attachment preview'"
+						class="h-9 w-9 rounded-md object-cover"
+					>
+					<div
+						v-else-if="replyPreview.hasAttachments"
+						class="inline-flex h-9 w-9 items-center justify-center rounded-md bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200"
+					>
+						<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v6h6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+					</div>
+
+					<div class="min-w-0">
 					<p class="text-xs font-semibold text-emerald-600 dark:text-emerald-400">Replying to {{ replyPreview.senderName }}</p>
 					<p class="mt-0.5 truncate text-xs text-slate-600 dark:text-slate-300">{{ replyPreviewText }}</p>
+					</div>
 				</div>
 				<button
 					type="button"
@@ -21,10 +36,31 @@
 		</div>
 
 		<div v-if="selectedFiles.length" class="flex flex-wrap gap-2">
-			<span v-for="(file, index) in selectedFiles" :key="`${file.name}-${index}`" class="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-				{{ file.name }}
-				<button type="button" class="text-slate-400 hover:text-rose-500" @click="removeFile(index)">x</button>
-			</span>
+			<div
+				v-for="(item, index) in selectedFiles"
+				:key="`${item.file.name}-${item.file.lastModified}-${index}`"
+				class="relative overflow-hidden rounded-xl border border-slate-300/70 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+			>
+				<template v-if="item.isImage && item.previewUrl">
+					<img :src="item.previewUrl" :alt="item.file.name" class="h-14 w-14 object-cover">
+				</template>
+
+				<template v-else>
+					<div class="flex max-w-[200px] items-center gap-2 px-2.5 py-1.5 text-xs text-slate-600 dark:text-slate-300">
+						<svg class="h-4 w-4 shrink-0 text-slate-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v6h6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+						<span class="truncate">{{ item.file.name }}</span>
+					</div>
+				</template>
+
+				<button
+					type="button"
+					class="absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/70 text-xs text-white transition hover:bg-rose-600"
+					@click="removeFile(index)"
+				>
+					<span class="sr-only">Remove attachment</span>
+					x
+				</button>
+			</div>
 		</div>
 
 		<div class="flex items-center gap-2">
@@ -124,6 +160,10 @@ const replyPreviewText = computed(() => {
 	return 'Message';
 });
 
+const replyAttachmentPreview = computed(() => {
+	return props.replyPreview?.attachmentPreview || null;
+});
+
 watch(() => props.modelValue, (nextValue) => {
 	localValue.value = nextValue;
 });
@@ -188,7 +228,25 @@ const onPickFiles = (event) => {
 		return;
 	}
 
-	selectedFiles.value = [...selectedFiles.value, ...files].slice(0, 4);
+	const mapped = files.map((file) => {
+		const isImage = String(file.type || '').startsWith('image/');
+		return {
+			file,
+			isImage,
+			previewUrl: isImage ? URL.createObjectURL(file) : null,
+		};
+	});
+
+	const next = [...selectedFiles.value, ...mapped].slice(0, 4);
+	const dropped = [...selectedFiles.value, ...mapped].slice(4);
+
+	for (const item of dropped) {
+		if (item?.previewUrl) {
+			URL.revokeObjectURL(item.previewUrl);
+		}
+	}
+
+	selectedFiles.value = next;
 
 	if (fileInput.value) {
 		fileInput.value.value = '';
@@ -196,12 +254,23 @@ const onPickFiles = (event) => {
 };
 
 const removeFile = (index) => {
+	const target = selectedFiles.value[index];
+	if (target?.previewUrl) {
+		URL.revokeObjectURL(target.previewUrl);
+	}
+
 	selectedFiles.value.splice(index, 1);
 };
 
 onBeforeUnmount(() => {
 	clearTimeout(typingTimer);
 	stopTypingHeartbeat();
+
+	for (const item of selectedFiles.value) {
+		if (item?.previewUrl) {
+			URL.revokeObjectURL(item.previewUrl);
+		}
+	}
 });
 
 const submitMessage = () => {
@@ -213,9 +282,14 @@ const submitMessage = () => {
 
 	emit('send', {
 		text: payload,
-		attachments: selectedFiles.value,
+		attachments: selectedFiles.value.map((item) => item.file),
 	});
 	localValue.value = '';
+	for (const item of selectedFiles.value) {
+		if (item?.previewUrl) {
+			URL.revokeObjectURL(item.previewUrl);
+		}
+	}
 	selectedFiles.value = [];
 	emit('update:modelValue', '');
 

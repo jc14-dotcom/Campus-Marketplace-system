@@ -32,6 +32,13 @@ export const normalizeMessage = (message = {}) => ({
             senderName: String(message.repliedMessage.senderName || 'User'),
             text: String(message.repliedMessage.text || ''),
             hasAttachments: Boolean(message.repliedMessage.hasAttachments || false),
+            attachmentPreview: message.repliedMessage.attachmentPreview
+                ? {
+                    name: String(message.repliedMessage.attachmentPreview.name || 'Attachment'),
+                    url: String(message.repliedMessage.attachmentPreview.url || '#'),
+                    isImage: Boolean(message.repliedMessage.attachmentPreview.isImage || false),
+                }
+                : null,
         }
         : null,
     status: String(message.status || 'Delivered'),
@@ -46,6 +53,8 @@ export const normalizeMessage = (message = {}) => ({
         ? message.reactions.map((reaction) => ({
             emoji: String(reaction?.emoji || ''),
             userId: Number(reaction?.userId || 0),
+            userName: String(reaction?.userName || ''),
+            userAvatar: String(reaction?.userAvatar || ''),
         }))
         : [],
     createdAt: String(message.createdAt || new Date().toISOString()),

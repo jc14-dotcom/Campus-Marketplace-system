@@ -1,5 +1,8 @@
 <template>
-    <div class="w-full" :class="isGroupStart ? 'mt-4' : 'mt-1'">
+    <div class="w-full" :class="[
+        isGroupStart ? 'mt-4' : 'mt-1',
+        hasReactions ? 'mb-5' : ''
+    ]">
         <div v-if="showTimeDivider" class="my-4 flex justify-center">
             <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500">{{ formattedDividerTime }}</span>
         </div>
@@ -18,7 +21,7 @@
                 <div
                     v-if="message.repliedMessage"
                     class="mb-1 flex items-center gap-1.5 text-[11px]"
-                    :class="isMine ? 'justify-end text-emerald-200/90 dark:text-emerald-300/90' : 'justify-start text-slate-500 dark:text-slate-400'"
+                    :class="isMine ? 'justify-end text-emerald-500/90 dark:text-emerald-300/90' : 'justify-start text-slate-500 dark:text-slate-400'"
                 >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M10 7 4 12l6 5m-5-5h12a4 4 0 0 1 4 4v1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -26,20 +29,42 @@
                     <span>{{ repliedLabel }}</span>
                 </div>
 
-                <div v-if="message.repliedMessage" class="mb-1.5 flex max-w-full" :class="isMine ? 'justify-end' : 'justify-start'">
-                    <div
-                        class="inline-block w-max max-w-full px-3 py-2 text-left shadow-sm"
+                <div v-if="message.repliedMessage" class="mb-0.5 flex max-w-full" :class="isMine ? 'justify-end' : 'justify-start'">
+                    <button
+                        type="button"
+                        class="relative z-0 inline-block w-max max-w-[88%] px-3 py-2 text-left"
+                        :disabled="!message.replyToMessageId"
                         :class="isMine
-                            ? 'rounded-2xl rounded-br-md bg-emerald-700/35 text-emerald-50/95 ring-1 ring-emerald-300/20'
-                            : 'rounded-2xl rounded-bl-md bg-slate-100 text-slate-700 ring-1 ring-slate-200 dark:bg-slate-800/85 dark:text-slate-200 dark:ring-slate-700'"
+                            ? 'mr-3 rounded-2xl rounded-br-lg bg-emerald-100 text-emerald-900/80 ring-1 ring-emerald-300/70 dark:bg-emerald-900/45 dark:text-emerald-100 dark:ring-emerald-500/35'
+                            : 'ml-3 rounded-2xl rounded-bl-lg bg-slate-200/85 text-slate-700 ring-1 ring-slate-300/85 dark:bg-slate-800/90 dark:text-slate-100 dark:ring-slate-600/90'"
+                        @click.stop="jumpToReplyTarget"
                     >
-                        <p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs leading-4" :class="isMine ? 'text-emerald-50/90' : 'text-slate-600 dark:text-slate-300'">
-                            {{ repliedExcerpt }}
-                        </p>
-                    </div>
+                        <div class="flex items-center gap-2">
+                            <img
+                                v-if="repliedAttachmentPreview?.isImage"
+                                :src="repliedAttachmentPreview.url"
+                                :alt="repliedAttachmentPreview.name || 'Attachment preview'"
+                                class="h-9 w-9 rounded-md object-cover"
+                            >
+                            <div
+                                v-else-if="message.repliedMessage?.hasAttachments"
+                                class="inline-flex h-9 w-9 items-center justify-center rounded-md"
+                                :class="isMine ? 'bg-emerald-200/80 text-emerald-700 dark:bg-emerald-800/70 dark:text-emerald-100' : 'bg-slate-300/70 text-slate-700 dark:bg-slate-700 dark:text-slate-100'"
+                            >
+                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v6h6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+                            </div>
+
+                            <p class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs leading-4" :class="isMine ? 'text-emerald-900/75 dark:text-emerald-100' : 'text-slate-600 dark:text-slate-100'">
+                                {{ repliedExcerpt }}
+                            </p>
+                        </div>
+                    </button>
                 </div>
 
-                <div class="flex items-center gap-2" :class="isMine ? 'justify-end' : 'justify-start'">
+                <div class="relative z-10 flex items-center gap-2" :class="[
+                    isMine ? 'justify-end' : 'justify-start',
+                    message.repliedMessage ? '-mt-1.5' : ''
+                ]">
                     <span
                         v-if="isMine"
                         class="text-[10px] text-slate-400 opacity-0 transition-opacity duration-150 group-hover:opacity-100 dark:text-slate-500"
@@ -50,7 +75,7 @@
                     <div class="flex items-center gap-2" :class="isMine ? 'flex-row-reverse' : 'flex-row'">
                         <div
                             class="relative inline-block max-w-full px-4 py-3 text-sm shadow-sm"
-                            :class="bubbleClass"
+                            :class="[bubbleClass, isReplyTargetHighlighted ? 'reply-target-highlight' : '']"
                         >
                             <p v-if="message.text" class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-5">{{ message.text }}</p>
 
@@ -62,6 +87,7 @@
                                         :alt="attachment.name"
                                         class="max-h-52 w-full rounded-md object-cover"
                                         loading="lazy"
+                                        @load="emit('media-load')"
                                     >
                                     <a
                                         v-else
@@ -76,13 +102,26 @@
                                 </div>
                             </div>
 
-                            <span
-                                v-if="reactionEmoji"
-                                class="absolute -bottom-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-slate-200 bg-white px-1 text-xs shadow-sm dark:border-slate-700 dark:bg-slate-900"
+                            <button
+                                v-if="hasReactions"
+                                type="button"
+                                class="absolute -bottom-1.5 z-20 inline-flex min-h-5 items-center gap-1 rounded-full border border-slate-200 bg-white px-1.5 py-0.5 text-xs shadow-sm transition hover:scale-105 dark:border-slate-700 dark:bg-slate-900"
                                 :class="isMine ? '-right-1.5' : '-left-1.5'"
+                                @click.stop="emitAction('show-reactions')"
                             >
-                                {{ reactionEmoji }}
-                            </span>
+                                <span class="sr-only">Show reactions</span>
+
+                                <span
+                                    v-for="group in reactionBadgeGroups"
+                                    :key="group.emoji"
+                                    class="inline-flex items-center gap-0.5 leading-none"
+                                >
+                                    <span>{{ group.emoji }}</span>
+                                    <span v-if="group.count > 1" class="text-[10px] font-semibold text-slate-600 dark:text-slate-300">{{ group.count }}</span>
+                                </span>
+
+                                <span v-if="reactionBadgeOverflow > 0" class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">+{{ reactionBadgeOverflow }}</span>
+                            </button>
                         </div>
 
                         <div class="relative flex shrink-0 items-center gap-1 transition duration-150" :class="menuOpen || emojiPickerOpen ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'">
@@ -97,7 +136,10 @@
                                         v-for="emoji in quickEmojis"
                                         :key="emoji"
                                         type="button"
-                                        class="rounded-full px-1.5 py-0.5 text-base transition hover:scale-110"
+                                        class="rounded-full px-1.5 py-0.5 text-base transition"
+                                        :class="emoji === myReactionEmoji
+                                            ? 'scale-110 bg-slate-800 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.22),0_10px_20px_rgba(0,0,0,0.28)] dark:bg-slate-100 dark:text-slate-900'
+                                            : 'hover:scale-110 hover:bg-slate-100 dark:hover:bg-slate-800'"
                                         @click.stop="selectEmoji(emoji)"
                                     >
                                         <span class="sr-only">React with {{ emoji }}</span>
@@ -224,9 +266,13 @@ const props = defineProps({
         type: String,
         default: 'en-US',
     },
+    isReplyTargetHighlighted: {
+        type: Boolean,
+        default: false,
+    },
 });
 
-const emit = defineEmits(['action', 'retry']);
+const emit = defineEmits(['action', 'retry', 'media-load']);
 const actionButtonRef = ref(null);
 const emojiButtonRef = ref(null);
 const menuRef = ref(null);
@@ -298,6 +344,19 @@ const repliedExcerpt = computed(() => {
     return replied.hasAttachments ? 'Attachment' : 'Message';
 });
 
+const repliedAttachmentPreview = computed(() => {
+    return props.message.repliedMessage?.attachmentPreview || null;
+});
+
+const jumpToReplyTarget = () => {
+    const targetMessageId = Number(props.message.replyToMessageId || 0);
+    if (!targetMessageId) {
+        return;
+    }
+
+    emitAction('jump-reply-target', { targetMessageId });
+};
+
 const reactionEmoji = computed(() => {
     const direct = String(props.message.reactionEmoji || '').trim();
     if (direct) {
@@ -312,6 +371,58 @@ const reactionEmoji = computed(() => {
     const list = Array.isArray(props.message.reactions) ? props.message.reactions : [];
     const first = String(list[0]?.emoji || '').trim();
     return first;
+});
+
+const reactionGroups = computed(() => {
+    const list = Array.isArray(props.message.reactions) ? props.message.reactions : [];
+
+    if (!list.length) {
+        return reactionEmoji.value
+            ? [{ emoji: reactionEmoji.value, count: 1 }]
+            : [];
+    }
+
+    const grouped = new Map();
+
+    for (const entry of list) {
+        const emoji = String(entry?.emoji || '').trim();
+        if (!emoji) {
+            continue;
+        }
+
+        grouped.set(emoji, Number(grouped.get(emoji) || 0) + 1);
+    }
+
+    return Array.from(grouped.entries()).map(([emoji, count]) => ({ emoji, count }));
+});
+
+const hasReactions = computed(() => reactionGroups.value.length > 0);
+
+const reactionBadgeGroups = computed(() => reactionGroups.value.slice(0, 3));
+
+const reactionBadgeOverflow = computed(() => {
+    const overflow = reactionGroups.value.length - reactionBadgeGroups.value.length;
+    return overflow > 0 ? overflow : 0;
+});
+
+const myReactionEmoji = computed(() => {
+    const myId = Number(props.currentUserId || 0);
+    if (!myId) {
+        return '';
+    }
+
+    const list = Array.isArray(props.message.reactions) ? props.message.reactions : [];
+    const fromList = list.find((entry) => Number(entry?.userId || 0) === myId);
+    if (fromList) {
+        return String(fromList.emoji || '').trim();
+    }
+
+    const single = props.message.reaction;
+    if (single && Number(single.userId || 0) === myId) {
+        return String(single.emoji || '').trim();
+    }
+
+    return '';
 });
 
 const formattedTime = computed(() => {
@@ -514,3 +625,15 @@ onBeforeUnmount(() => {
     document.removeEventListener('keydown', onEscape);
 });
 </script>
+
+<style scoped>
+@keyframes reply-target-flash {
+    0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.55); }
+    100% { box-shadow: 0 0 0 10px rgba(251, 191, 36, 0); }
+}
+
+.reply-target-highlight {
+    outline: 2px solid rgba(251, 191, 36, 0.85);
+    animation: reply-target-flash 1.2s ease-out 2;
+}
+</style>
