@@ -13,6 +13,10 @@ const props = defineProps({
         type: Array,
         default: () => ['All'],
     },
+    featuredCategories: {
+        type: Array,
+        default: () => ['All'],
+    },
     products: {
         type: Object,
         default: () => ({ data: [], links: [] }),
@@ -83,6 +87,18 @@ const normalizedProducts = computed(() => (props.products.data || []).map((item)
 }));
 
 const paginationLinks = computed(() => props.products.links || []);
+
+const quickCategories = computed(() => {
+    const normalized = Array.isArray(props.featuredCategories) && props.featuredCategories.length > 0
+        ? props.featuredCategories
+        : ['All'];
+
+    if (selectedCategory.value !== 'All' && !normalized.includes(selectedCategory.value)) {
+        return [...normalized, selectedCategory.value];
+    }
+
+    return normalized;
+});
 
 const applyFilters = () => {
     router.get(route('marketplace.index'), {
@@ -202,7 +218,7 @@ const toggleSaved = (product) => {
 
                 <CategoryFilter
                     v-model="selectedCategory"
-                    :categories="props.categories"
+                    :categories="quickCategories"
                 />
 
                 <div class="glass-panel overflow-hidden rounded-2xl">

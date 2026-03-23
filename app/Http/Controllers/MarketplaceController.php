@@ -24,6 +24,14 @@ class MarketplaceController extends Controller
             ->pluck('name')
             ->values();
 
+        $featuredCategories = Category::query()
+            ->withCount('products')
+            ->orderByDesc('products_count')
+            ->orderBy('name')
+            ->limit(6)
+            ->pluck('name')
+            ->values();
+
         $products = Product::query()
             ->select(['id', 'user_id', 'category_id', 'title', 'price', 'currency', 'created_at'])
             ->with([
@@ -64,6 +72,10 @@ class MarketplaceController extends Controller
         return Inertia::render('Marketplace', [
             'categories' => collect(['All'])
                 ->merge($categories)
+                ->values(),
+            'featuredCategories' => collect(['All'])
+                ->merge($featuredCategories)
+                ->unique()
                 ->values(),
             'products' => $products,
             'filters' => [

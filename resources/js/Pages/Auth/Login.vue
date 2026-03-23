@@ -6,6 +6,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { onMounted, ref } from 'vue';
 
 defineProps({
     canResetPassword: {
@@ -20,6 +21,25 @@ const form = useForm({
     email: '',
     password: '',
     remember: false,
+});
+
+const isDark = ref(true);
+
+const applyTheme = (dark) => {
+    isDark.value = dark;
+    const theme = dark ? 'dark' : 'light';
+    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('theme', theme);
+};
+
+const toggleDarkMode = () => {
+    applyTheme(!isDark.value);
+};
+
+onMounted(() => {
+    const savedTheme = localStorage.getItem('theme');
+    applyTheme(savedTheme ? savedTheme === 'dark' : true);
 });
 
 const submit = () => {
@@ -128,6 +148,22 @@ const submit = () => {
                     >
                         {{ form.processing ? 'Signing in...' : 'Sign in' }}
                     </PrimaryButton>
+
+                    <div class="flex items-center justify-between rounded-xl border border-slate-200 bg-white/70 p-3 dark:border-slate-700 dark:bg-slate-900/70">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Theme</p>
+                            <p class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ isDark ? 'Dark mode' : 'Light mode' }}</p>
+                        </div>
+
+                        <button
+                            type="button"
+                            class="inline-flex items-center rounded-xl justify-center p-2 hover:bg-slate-100 text-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                            @click="toggleDarkMode"
+                        >
+                            <svg v-if="!isDark" class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3v2m0 14v2m9-9h-2M5 12H3m15.364 6.364-1.414-1.414M7.05 7.05 5.636 5.636m12.728 0L16.95 7.05M7.05 16.95l-1.414 1.414M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                            <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M20.354 15.354A9 9 0 0 1 8.646 3.646a9 9 0 1 0 11.708 11.708Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                    </div>
 
                     <p class="text-center text-sm text-slate-600 dark:text-slate-300">
                         New here?
