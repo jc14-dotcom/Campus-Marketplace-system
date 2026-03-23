@@ -8,6 +8,9 @@ import { computed, ref } from 'vue';
 
 const passwordInput = ref(null);
 const currentPasswordInput = ref(null);
+const showCurrentPassword = ref(false);
+const showNewPassword = ref(false);
+const showPasswordConfirmation = ref(false);
 
 const form = useForm({
     current_password: '',
@@ -118,14 +121,25 @@ const updatePassword = () => {
             <div>
                 <InputLabel for="current_password" value="Current Password" />
 
-                <TextInput
-                    id="current_password"
-                    ref="currentPasswordInput"
-                    v-model="form.current_password"
-                    type="password"
-                    class="mt-1 block w-full"
-                    autocomplete="current-password"
-                />
+                <div class="relative mt-1">
+                    <TextInput
+                        id="current_password"
+                        ref="currentPasswordInput"
+                        v-model="form.current_password"
+                        :type="showCurrentPassword ? 'text' : 'password'"
+                        class="block w-full pr-11"
+                        autocomplete="current-password"
+                    />
+                    <button
+                        type="button"
+                        class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-slate-400 transition hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                        :aria-label="showCurrentPassword ? 'Hide current password' : 'Show current password'"
+                        @click="showCurrentPassword = !showCurrentPassword"
+                    >
+                        <svg v-if="showCurrentPassword" class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10.58 10.58A2 2 0 0 0 13.4 13.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.88 5.09A9.77 9.77 0 0 1 12 4.8c4.8 0 8.8 4.2 9.8 7.2a10.76 10.76 0 0 1-3.36 4.83M6.1 6.11A10.88 10.88 0 0 0 2.2 12c1 3 5 7.2 9.8 7.2a9.9 9.9 0 0 0 4.06-.85" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2.2 12c1-3 5-7.2 9.8-7.2s8.8 4.2 9.8 7.2c-1 3-5 7.2-9.8 7.2S3.2 15 2.2 12Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>
+                    </button>
+                </div>
 
                 <InputError
                     :message="form.errors.current_password"
@@ -136,14 +150,25 @@ const updatePassword = () => {
             <div>
                 <InputLabel for="password" value="New Password" />
 
-                <TextInput
-                    id="password"
-                    ref="passwordInput"
-                    v-model="form.password"
-                    type="password"
-                    class="mt-1 block w-full"
-                    autocomplete="new-password"
-                />
+                <div class="relative mt-1">
+                    <TextInput
+                        id="password"
+                        ref="passwordInput"
+                        v-model="form.password"
+                        :type="showNewPassword ? 'text' : 'password'"
+                        class="block w-full pr-11"
+                        autocomplete="new-password"
+                    />
+                    <button
+                        type="button"
+                        class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-slate-400 transition hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                        :aria-label="showNewPassword ? 'Hide new password' : 'Show new password'"
+                        @click="showNewPassword = !showNewPassword"
+                    >
+                        <svg v-if="showNewPassword" class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10.58 10.58A2 2 0 0 0 13.4 13.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.88 5.09A9.77 9.77 0 0 1 12 4.8c4.8 0 8.8 4.2 9.8 7.2a10.76 10.76 0 0 1-3.36 4.83M6.1 6.11A10.88 10.88 0 0 0 2.2 12c1 3 5 7.2 9.8 7.2a9.9 9.9 0 0 0 4.06-.85" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2.2 12c1-3 5-7.2 9.8-7.2s8.8 4.2 9.8 7.2c-1 3-5 7.2-9.8 7.2S3.2 15 2.2 12Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>
+                    </button>
+                </div>
 
                 <InputError :message="form.errors.password" class="mt-2" />
             </div>
@@ -154,13 +179,24 @@ const updatePassword = () => {
                     value="Confirm Password"
                 />
 
-                <TextInput
-                    id="password_confirmation"
-                    v-model="form.password_confirmation"
-                    type="password"
-                    class="mt-1 block w-full"
-                    autocomplete="new-password"
-                />
+                <div class="relative mt-1">
+                    <TextInput
+                        id="password_confirmation"
+                        v-model="form.password_confirmation"
+                        :type="showPasswordConfirmation ? 'text' : 'password'"
+                        class="block w-full pr-11"
+                        autocomplete="new-password"
+                    />
+                    <button
+                        type="button"
+                        class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-slate-400 transition hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                        :aria-label="showPasswordConfirmation ? 'Hide password confirmation' : 'Show password confirmation'"
+                        @click="showPasswordConfirmation = !showPasswordConfirmation"
+                    >
+                        <svg v-if="showPasswordConfirmation" class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10.58 10.58A2 2 0 0 0 13.4 13.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.88 5.09A9.77 9.77 0 0 1 12 4.8c4.8 0 8.8 4.2 9.8 7.2a10.76 10.76 0 0 1-3.36 4.83M6.1 6.11A10.88 10.88 0 0 0 2.2 12c1 3 5 7.2 9.8 7.2a9.9 9.9 0 0 0 4.06-.85" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2.2 12c1-3 5-7.2 9.8-7.2s8.8 4.2 9.8 7.2c-1 3-5 7.2-9.8 7.2S3.2 15 2.2 12Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>
+                    </button>
+                </div>
 
                 <InputError
                     :message="form.errors.password_confirmation"

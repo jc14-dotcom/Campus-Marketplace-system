@@ -24,6 +24,7 @@ const form = useForm({
 });
 
 const isDark = ref(true);
+const showPassword = ref(false);
 
 const applyTheme = (dark) => {
     isDark.value = dark;
@@ -114,14 +115,25 @@ const submit = () => {
                     <div>
                         <InputLabel for="password" value="Password" />
 
-                        <TextInput
-                            id="password"
-                            type="password"
-                            class="mt-1 block w-full"
-                            v-model="form.password"
-                            required
-                            autocomplete="current-password"
-                        />
+                        <div class="relative mt-1">
+                            <TextInput
+                                id="password"
+                                :type="showPassword ? 'text' : 'password'"
+                                class="block w-full pr-11"
+                                v-model="form.password"
+                                required
+                                autocomplete="current-password"
+                            />
+                            <button
+                                type="button"
+                                class="absolute inset-y-0 right-0 inline-flex items-center px-3 text-slate-400 transition hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
+                                :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                                @click="showPassword = !showPassword"
+                            >
+                                <svg v-if="showPassword" class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 4l16 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10.58 10.58A2 2 0 0 0 13.4 13.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9.88 5.09A9.77 9.77 0 0 1 12 4.8c4.8 0 8.8 4.2 9.8 7.2a10.76 10.76 0 0 1-3.36 4.83M6.1 6.11A10.88 10.88 0 0 0 2.2 12c1 3 5 7.2 9.8 7.2a9.9 9.9 0 0 0 4.06-.85" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                                <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2.2 12c1-3 5-7.2 9.8-7.2s8.8 4.2 9.8 7.2c-1 3-5 7.2-9.8 7.2S3.2 15 2.2 12Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>
+                            </button>
+                        </div>
 
                         <InputError class="mt-2" :message="form.errors.password" />
                     </div>
