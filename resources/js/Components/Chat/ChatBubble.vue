@@ -1,5 +1,5 @@
 <template>
-    <div ref="bubbleWrapperRef" class="w-full transition-[margin] duration-150" :class="[
+    <div class="w-full" :class="[
         isGroupStart ? 'mt-4' : 'mt-1',
         hasReactions ? 'mb-5' : ''
     ]">
@@ -231,7 +231,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 
 const props = defineProps({
     message: {
@@ -273,7 +273,6 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['action', 'retry', 'media-load']);
-const bubbleWrapperRef = ref(null);
 const actionButtonRef = ref(null);
 const emojiButtonRef = ref(null);
 const menuRef = ref(null);
@@ -398,29 +397,6 @@ const reactionGroups = computed(() => {
 });
 
 const hasReactions = computed(() => reactionGroups.value.length > 0);
-
-watch(() => hasReactions.value, (newVal, oldVal) => {
-    if (newVal !== oldVal && bubbleWrapperRef.value) {
-        const container = bubbleWrapperRef.value.closest('.overflow-auto');
-        if (container) {
-            const oldScrollHeight = container.scrollHeight;
-            const oldScrollTop = container.scrollTop;
-            const isAtBottom = oldScrollHeight - oldScrollTop - container.clientHeight < 120;
-            
-            nextTick(() => {
-                const newScrollHeight = container.scrollHeight;
-                const diff = newScrollHeight - oldScrollHeight;
-                
-                // If scroll container height changed and we are NOT anchored to the bottom,
-                // adjust scrollTop so the view stays steady relative to the content below,
-                // effectively "pushing" the reacted chat bubble UP without affecting bubbles below.
-                if (diff !== 0 && !isAtBottom) {
-                    container.scrollTop = oldScrollTop + diff;
-                }
-            });
-        }
-    }
-});
 
 const reactionBadgeGroups = computed(() => reactionGroups.value.slice(0, 3));
 

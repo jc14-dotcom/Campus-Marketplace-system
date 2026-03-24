@@ -910,6 +910,42 @@ const handleRetryMessage = (messageId) => {
 	});
 };
 
+const compensateScrollForReactionSpacing = () => {
+	if (!messagesContainer.value || shouldAutoScroll.value) {
+		return;
+	}
+
+	const container = messagesContainer.value;
+	const previousScrollHeight = container.scrollHeight;
+	const previousScrollTop = container.scrollTop;
+
+	nextTick(() => {
+		if (!messagesContainer.value) {
+			return;
+		}
+
+		const afterPatchHeight = container.scrollHeight;
+		const firstDiff = afterPatchHeight - previousScrollHeight;
+		if (firstDiff !== 0) {
+			container.scrollTop = previousScrollTop + firstDiff;
+		}
+
+		if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+			window.requestAnimationFrame(() => {
+				if (!messagesContainer.value) {
+					return;
+				}
+
+				const finalHeight = container.scrollHeight;
+				const secondDiff = finalHeight - afterPatchHeight;
+				if (secondDiff !== 0) {
+					container.scrollTop = container.scrollTop + secondDiff;
+				}
+			});
+		}
+	});
+};
+
 const handleMessageAction = ({ action, message, emoji, targetMessageId }) => {
 	if (action === 'jump-reply-target') {
 		jumpToReplyTarget(targetMessageId);
@@ -919,6 +955,10 @@ const handleMessageAction = ({ action, message, emoji, targetMessageId }) => {
 	if (action === 'show-reactions') {
 		openReactionDetails(message);
 		return;
+	}
+
+	if (action === 'react') {
+		compensateScrollForReactionSpacing();
 	}
 
 	emit('message-action', {
