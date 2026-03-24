@@ -267,7 +267,7 @@ class ChatController extends Controller
             'text' => ['nullable', 'string', 'max:1000', 'required_without:attachments'],
             'replyToMessageId' => ['nullable', 'integer'],
             'attachments' => ['nullable', 'array', 'max:4', 'required_without:text'],
-            'attachments.*' => ['file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx'],
+            'attachments.*' => ['file', 'max:10240', 'mimes:jpg,jpeg,png,webp,pdf,txt,doc,docx,mp3,wav,webm,ogg,m4a,aac'],
         ]);
 
         $user = $request->user();

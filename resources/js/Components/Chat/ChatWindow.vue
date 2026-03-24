@@ -169,8 +169,7 @@
 						v-for="file in fileAttachments"
 						:key="file.id"
 						:href="file.url"
-						target="_blank"
-						rel="noopener noreferrer"
+						:download="file.name || 'attachment'"
 						class="flex items-center justify-between rounded-xl bg-slate-700/70 px-3 py-2.5 transition hover:bg-slate-700"
 					>
 						<div class="min-w-0">
@@ -308,6 +307,112 @@
 				</div>
 			</Transition>
 		</Teleport>
+
+		<Teleport to="body">
+			<Transition
+				enter-active-class="transition ease-out duration-200"
+				enter-from-class="opacity-0"
+				enter-to-class="opacity-100"
+				leave-active-class="transition ease-in duration-150"
+				leave-from-class="opacity-100"
+				leave-to-class="opacity-0"
+			>
+				<div
+					v-if="imageViewerOpen"
+					class="fixed inset-0 z-[230] bg-black/95"
+					@touchstart.passive="handleImageViewerTouchStart"
+					@touchend.passive="handleImageViewerTouchEnd"
+				>
+					<div class="absolute inset-0 flex items-center justify-center px-4 py-16">
+						<img
+							v-if="currentViewedImage"
+							:src="currentViewedImage.url"
+							:alt="currentViewedImage.name || 'Image preview'"
+							class="max-h-full max-w-full select-none object-contain transition-transform duration-150"
+							:style="imageViewerImageStyle"
+							draggable="false"
+						>
+					</div>
+
+					<div class="pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between p-4">
+						<div class="pointer-events-auto rounded-full bg-black/60 px-3 py-1.5 text-xs font-medium text-white/90">
+							{{ imageViewerItems.length ? (imageViewerIndex + 1) : 0 }} / {{ imageViewerItems.length }}
+						</div>
+
+						<div class="pointer-events-auto flex items-center gap-2">
+							<button
+								type="button"
+								class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-40"
+								:disabled="!canZoomOutImage"
+								@click="zoomOutImage"
+							>
+								<span class="sr-only">Zoom out</span>
+								<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+							</button>
+
+							<button
+								type="button"
+								class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-40"
+								:disabled="!canZoomInImage"
+								@click="zoomInImage"
+							>
+								<span class="sr-only">Zoom in</span>
+								<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+							</button>
+
+							<a
+								v-if="currentViewedImage"
+								:href="currentViewedImage.url"
+								:download="currentViewedImage.name || 'image'"
+								class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80"
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								<span class="sr-only">Download image</span>
+								<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 16v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+							</a>
+
+							<button
+								type="button"
+								class="inline-flex h-10 w-10 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80"
+								@click="closeImageViewer"
+							>
+								<span class="sr-only">Close image viewer</span>
+								<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+							</button>
+						</div>
+					</div>
+
+					<button
+						type="button"
+						class="absolute left-4 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-40"
+						:disabled="!hasPrevImage"
+						@click="showPrevImage"
+					>
+						<span class="sr-only">Previous image</span>
+						<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m15 6-6 6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					</button>
+
+					<button
+						type="button"
+						class="absolute right-4 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white transition hover:bg-black/80 disabled:cursor-not-allowed disabled:opacity-40"
+						:disabled="!hasNextImage"
+						@click="showNextImage"
+					>
+						<span class="sr-only">Next image</span>
+						<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+					</button>
+
+					<button
+						type="button"
+						class="absolute inset-0 -z-10"
+						@click="closeImageViewer"
+					>
+						<span class="sr-only">Close image viewer backdrop</span>
+					</button>
+				</div>
+			</Transition>
+		</Teleport>
 	</section>
 </template>
 
@@ -384,11 +489,20 @@ const reactionDetailsOpen = ref(false);
 const reactionDetailsMessage = ref(null);
 const reactionDetailsFilter = ref('all');
 const highlightedReplyTargetId = ref(null);
+const imageViewerOpen = ref(false);
+const imageViewerIndex = ref(0);
+const imageViewerZoom = ref(1);
+const imageViewerTouchStartX = ref(null);
+const imageViewerTouchStartY = ref(null);
 const isCompactViewport = ref(false);
 const compactView = ref('list');
 const lastAutoLoadAt = ref(0);
 const AUTO_LOAD_TOP_THRESHOLD = 56;
 const AUTO_LOAD_COOLDOWN_MS = 700;
+const IMAGE_VIEWER_MIN_ZOOM = 1;
+const IMAGE_VIEWER_MAX_ZOOM = 3;
+const IMAGE_VIEWER_ZOOM_STEP = 0.25;
+const IMAGE_VIEWER_SWIPE_THRESHOLD = 56;
 let scrollAnimationTimer = null;
 let jumpClickAnimationTimer = null;
 let replyTargetHighlightTimer = null;
@@ -595,6 +709,31 @@ const showJumpToLatestButton = computed(() => {
 	return Boolean(activeConversation.value && activeMessages.value.length > 0 && !shouldAutoScroll.value);
 });
 
+const imageViewerItems = computed(() => {
+	return activeMessages.value.flatMap((message) => {
+		const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+
+		return attachments
+			.filter((attachment) => Boolean(attachment?.isImage) && String(attachment?.url || '').trim() !== '')
+			.map((attachment) => ({
+				key: `${Number(message.id || 0)}:${String(attachment?.id ?? attachment?.url ?? '')}`,
+				messageId: Number(message.id || 0),
+				attachmentId: Number(attachment?.id || 0),
+				url: String(attachment?.url || '').trim(),
+				name: String(attachment?.name || 'Image'),
+			}));
+	});
+});
+
+const currentViewedImage = computed(() => imageViewerItems.value[imageViewerIndex.value] || null);
+const hasPrevImage = computed(() => imageViewerItems.value.length > 1);
+const hasNextImage = computed(() => imageViewerItems.value.length > 1);
+const canZoomOutImage = computed(() => imageViewerZoom.value > IMAGE_VIEWER_MIN_ZOOM);
+const canZoomInImage = computed(() => imageViewerZoom.value < IMAGE_VIEWER_MAX_ZOOM);
+const imageViewerImageStyle = computed(() => ({
+	transform: `scale(${imageViewerZoom.value})`,
+}));
+
 const reactionDetailsEntries = computed(() => {
 	const message = reactionDetailsMessage.value;
 	if (!message) {
@@ -775,12 +914,14 @@ watch(() => props.composerAction?.token, async () => {
 onMounted(() => {
 	updateViewportState();
 	window.addEventListener('resize', updateViewportState);
+	window.addEventListener('keydown', handleImageViewerKeys);
 	shouldAutoScroll.value = true;
 	lockToBottomAfterLayout();
 });
 
 onBeforeUnmount(() => {
 	window.removeEventListener('resize', updateViewportState);
+	window.removeEventListener('keydown', handleImageViewerKeys);
 
 	if (scrollAnimationTimer) {
 		clearTimeout(scrollAnimationTimer);
@@ -813,6 +954,17 @@ watch(() => typingLabel.value, (nextValue) => {
 
 	shouldAutoScroll.value = true;
 	scrollToBottom(true);
+});
+
+watch(imageViewerItems, (items) => {
+	if (!items.length) {
+		closeImageViewer();
+		return;
+	}
+
+	if (imageViewerIndex.value > (items.length - 1)) {
+		imageViewerIndex.value = items.length - 1;
+	}
 });
 
 const handleScroll = () => {
@@ -946,7 +1098,7 @@ const compensateScrollForReactionSpacing = () => {
 	});
 };
 
-const handleMessageAction = ({ action, message, emoji, targetMessageId }) => {
+const handleMessageAction = ({ action, message, emoji, targetMessageId, attachmentId, attachmentUrl }) => {
 	if (action === 'jump-reply-target') {
 		jumpToReplyTarget(targetMessageId);
 		return;
@@ -954,6 +1106,11 @@ const handleMessageAction = ({ action, message, emoji, targetMessageId }) => {
 
 	if (action === 'show-reactions') {
 		openReactionDetails(message);
+		return;
+	}
+
+	if (action === 'open-image-viewer') {
+		openImageViewer({ message, attachmentId, attachmentUrl });
 		return;
 	}
 
@@ -1121,6 +1278,133 @@ const closeReactionDetails = () => {
 	reactionDetailsOpen.value = false;
 	reactionDetailsMessage.value = null;
 	reactionDetailsFilter.value = 'all';
+};
+
+const openImageViewer = ({ message, attachmentId, attachmentUrl }) => {
+	const list = imageViewerItems.value;
+	if (!list.length) {
+		return;
+	}
+
+	const targetMessageId = Number(message?.id || 0);
+	const targetAttachmentId = Number(attachmentId || 0);
+	const targetUrl = String(attachmentUrl || '').trim();
+
+	const index = list.findIndex((item) => {
+		if (targetAttachmentId > 0 && item.attachmentId > 0) {
+			return item.attachmentId === targetAttachmentId;
+		}
+
+		if (targetUrl) {
+			return item.url === targetUrl;
+		}
+
+		return targetMessageId > 0 && item.messageId === targetMessageId;
+	});
+
+	imageViewerIndex.value = index >= 0 ? index : 0;
+	imageViewerZoom.value = IMAGE_VIEWER_MIN_ZOOM;
+	imageViewerOpen.value = true;
+};
+
+const closeImageViewer = () => {
+	imageViewerOpen.value = false;
+	imageViewerZoom.value = IMAGE_VIEWER_MIN_ZOOM;
+	imageViewerTouchStartX.value = null;
+	imageViewerTouchStartY.value = null;
+};
+
+const showPrevImage = () => {
+	const total = imageViewerItems.value.length;
+	if (total < 2) {
+		return;
+	}
+
+	imageViewerIndex.value = (imageViewerIndex.value - 1 + total) % total;
+	imageViewerZoom.value = IMAGE_VIEWER_MIN_ZOOM;
+};
+
+const showNextImage = () => {
+	const total = imageViewerItems.value.length;
+	if (total < 2) {
+		return;
+	}
+
+	imageViewerIndex.value = (imageViewerIndex.value + 1) % total;
+	imageViewerZoom.value = IMAGE_VIEWER_MIN_ZOOM;
+};
+
+const zoomOutImage = () => {
+	if (!canZoomOutImage.value) {
+		return;
+	}
+
+	imageViewerZoom.value = Math.max(IMAGE_VIEWER_MIN_ZOOM, imageViewerZoom.value - IMAGE_VIEWER_ZOOM_STEP);
+};
+
+const zoomInImage = () => {
+	if (!canZoomInImage.value) {
+		return;
+	}
+
+	imageViewerZoom.value = Math.min(IMAGE_VIEWER_MAX_ZOOM, imageViewerZoom.value + IMAGE_VIEWER_ZOOM_STEP);
+};
+
+const handleImageViewerTouchStart = (event) => {
+	const touch = event.touches?.[0];
+	if (!touch) {
+		return;
+	}
+
+	imageViewerTouchStartX.value = Number(touch.clientX || 0);
+	imageViewerTouchStartY.value = Number(touch.clientY || 0);
+};
+
+const handleImageViewerTouchEnd = (event) => {
+	const touch = event.changedTouches?.[0];
+	if (!touch || imageViewerTouchStartX.value == null || imageViewerTouchStartY.value == null) {
+		return;
+	}
+
+	const diffX = Number(touch.clientX || 0) - Number(imageViewerTouchStartX.value || 0);
+	const diffY = Number(touch.clientY || 0) - Number(imageViewerTouchStartY.value || 0);
+
+	imageViewerTouchStartX.value = null;
+	imageViewerTouchStartY.value = null;
+
+	if (Math.abs(diffX) < IMAGE_VIEWER_SWIPE_THRESHOLD || Math.abs(diffX) <= Math.abs(diffY)) {
+		return;
+	}
+
+	if (diffX < 0) {
+		showNextImage();
+		return;
+	}
+
+	showPrevImage();
+};
+
+const handleImageViewerKeys = (event) => {
+	if (!imageViewerOpen.value) {
+		return;
+	}
+
+	if (event.key === 'Escape') {
+		event.preventDefault();
+		closeImageViewer();
+		return;
+	}
+
+	if (event.key === 'ArrowLeft') {
+		event.preventDefault();
+		showPrevImage();
+		return;
+	}
+
+	if (event.key === 'ArrowRight') {
+		event.preventDefault();
+		showNextImage();
+	}
 };
 
 const removeOwnReactionFromModal = (entry) => {

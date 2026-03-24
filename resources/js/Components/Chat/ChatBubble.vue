@@ -74,26 +74,101 @@
 
                     <div class="flex items-center gap-2" :class="isMine ? 'flex-row-reverse' : 'flex-row'">
                         <div
-                            class="relative inline-block max-w-full px-4 py-3 text-sm shadow-sm"
-                            :class="[bubbleClass, isReplyTargetHighlighted ? 'reply-target-highlight' : '']"
+                            class="relative inline-block max-w-full text-sm"
+                            :class="[
+                                hasBubbleContent ? 'px-4 py-3 shadow-sm' : 'px-0 py-0 shadow-none',
+                                hasBubbleContent ? bubbleClass : '',
+                                isReplyTargetHighlighted ? 'reply-target-highlight' : ''
+                            ]"
                         >
                             <p v-if="message.text" class="whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-5">{{ message.text }}</p>
 
-                            <div v-if="message.attachments?.length" class="mt-2 space-y-2">
-                                <div v-for="attachment in message.attachments" :key="attachment.id" class="rounded-lg border px-2.5 py-2" :class="isMine ? 'border-emerald-300/40 bg-emerald-500/10' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50'">
+                            <div v-if="imageAttachments.length" class="mt-2 space-y-2">
+                                <div
+                                    v-for="attachment in imageAttachments"
+                                    :key="attachment.id"
+                                    class="rounded-lg border px-2.5 py-2"
+                                    :class="isMine ? 'border-emerald-300/40 bg-emerald-500/10' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50'"
+                                >
                                     <img
-                                        v-if="attachment.isImage"
                                         :src="attachment.url"
                                         :alt="attachment.name"
-                                        class="max-h-52 w-full rounded-md object-cover"
+                                        class="max-h-52 w-full cursor-zoom-in rounded-md object-cover"
                                         loading="lazy"
                                         @load="emit('media-load')"
+                                        @click.stop="openImageViewer(attachment)"
                                     >
+                                </div>
+                            </div>
+
+                            <div v-if="nonImageAttachments.length" :class="hasBubbleContent ? 'mt-2 space-y-2' : 'space-y-2'">
+                                <div
+                                    v-for="attachment in nonImageAttachments"
+                                    :key="attachment.id"
+                                    class="rounded-xl border px-2.5 py-2"
+                                    :class="isMine ? 'border-emerald-300/40 bg-emerald-500/10' : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50'"
+                                >
+                                    <div
+                                        v-if="attachment.isAudio"
+                                        class="w-full"
+                                    >
+                                        <div class="w-full max-w-[320px] rounded-2xl bg-slate-600/95 px-3 py-2 text-white">
+                                            <div class="flex items-center gap-3">
+                                                <button
+                                                    type="button"
+                                                    class="inline-flex h-7 w-7 items-center justify-center rounded-full text-white/95 transition hover:bg-white/10"
+                                                    @click.stop="toggleAudioPlayback(attachment)"
+                                                >
+                                                    <span class="sr-only">Toggle voice playback</span>
+                                                    <svg v-if="isAudioPlaying(attachment)" class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                        <rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>
+                                                        <rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/>
+                                                    </svg>
+                                                    <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                        <path d="M8 6.5v11a1 1 0 0 0 1.5.87l8.5-5.5a1 1 0 0 0 0-1.74l-8.5-5.5A1 1 0 0 0 8 6.5Z" fill="currentColor"/>
+                                                    </svg>
+                                                </button>
+
+                                                <button
+                                                    type="button"
+                                                    class="relative flex h-8 flex-1 items-center gap-[3px] overflow-hidden rounded-md px-1"
+                                                    @click.stop="seekAudio(attachment, $event)"
+                                                >
+                                                    <span
+                                                        v-for="(height, barIndex) in voiceWaveformPattern"
+                                                        :key="`${attachment.id}-${barIndex}`"
+                                                        class="w-[3px] rounded-full transition-colors duration-150"
+                                                        :class="isWaveBarActive(attachment, barIndex) ? 'bg-white' : 'bg-slate-400/55'"
+                                                        :style="{ height: `${height}px` }"
+                                                    />
+
+                                                    <span
+                                                        class="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-y-1/2 rounded-full bg-blue-400 ring-2 ring-blue-400/25 transition-[left] duration-75"
+                                                        :style="audioProgressStyle(attachment)"
+                                                    />
+                                                </button>
+
+                                                <span class="shrink-0 text-sm font-semibold text-white/95">{{ audioDurationLabel(attachment) }}</span>
+                                            </div>
+
+                                            <audio
+                                                :ref="(el) => setAudioRef(attachment, el)"
+                                                preload="auto"
+                                                :src="attachment.url"
+                                                class="hidden"
+                                                @loadedmetadata="onAudioLoadedMetadata(attachment)"
+                                                @timeupdate="onAudioTimeUpdate(attachment)"
+                                                @play="onAudioPlay"
+                                                @pause="onAudioPause"
+                                                @ended="onAudioEnded(attachment)"
+                                            />
+                                        </div>
+                                    </div>
+
                                     <a
                                         v-else
                                         :href="attachment.url"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
+                                        :download="attachment.name || 'attachment'"
                                         class="inline-flex items-center gap-2 text-xs font-medium underline"
                                     >
                                         <span>{{ attachment.name }}</span>
@@ -231,7 +306,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue';
 
 const props = defineProps({
     message: {
@@ -281,6 +356,310 @@ const menuOpen = ref(false);
 const emojiPickerOpen = ref(false);
 const menuStyle = ref({ top: '0px', left: '0px' });
 const quickEmojis = ['❤️', '😂', '😮', '😢', '😡', '👍'];
+const audioElements = ref({});
+const audioStates = reactive({});
+let audioProgressTimer = null;
+const voiceWaveformPattern = [
+    8, 12, 18, 24, 28, 22, 16, 12, 10, 14, 20, 26, 30, 24, 18, 14, 12, 16, 22, 27, 25, 19, 14, 11,
+];
+
+const getAudioKey = (attachment) => String(attachment?.id ?? attachment?.url ?? '');
+
+const ensureAudioState = (attachment) => {
+    const key = getAudioKey(attachment);
+    if (!key) {
+        return null;
+    }
+
+    if (!audioStates[key]) {
+        audioStates[key] = {
+            playing: false,
+            duration: 0,
+            currentTime: 0,
+        };
+    }
+
+    return audioStates[key];
+};
+
+const formatAudioTime = (seconds) => {
+    const safeSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+    const minutes = Math.floor(safeSeconds / 60);
+    const remainder = safeSeconds % 60;
+    return `${minutes}:${String(remainder).padStart(2, '0')}`;
+};
+
+const setAudioRef = (attachment, element) => {
+    const key = getAudioKey(attachment);
+    if (!key) {
+        return;
+    }
+
+    if (element) {
+        audioElements.value[key] = element;
+        return;
+    }
+
+    delete audioElements.value[key];
+};
+
+const pauseOtherAudios = (activeKey) => {
+    for (const [key, element] of Object.entries(audioElements.value)) {
+        if (key === activeKey) {
+            continue;
+        }
+
+        if (element && !element.paused) {
+            element.pause();
+        }
+
+        if (audioStates[key]) {
+            audioStates[key].playing = false;
+        }
+    }
+};
+
+const stopAudioProgressTimer = () => {
+    if (audioProgressTimer) {
+        clearInterval(audioProgressTimer);
+        audioProgressTimer = null;
+    }
+};
+
+const syncAllAudioStates = () => {
+    let hasAnyPlaying = false;
+
+    for (const [key, element] of Object.entries(audioElements.value)) {
+        const state = ensureAudioState({ id: key, url: key });
+        if (!state || !element) {
+            continue;
+        }
+
+        if (Number.isFinite(element.duration)) {
+            state.duration = Number(element.duration);
+        }
+
+        if (Number.isFinite(element.currentTime)) {
+            state.currentTime = Number(element.currentTime);
+        }
+
+        state.playing = !element.paused;
+        if (state.playing) {
+            hasAnyPlaying = true;
+        }
+    }
+
+    if (!hasAnyPlaying) {
+        stopAudioProgressTimer();
+    }
+};
+
+const startAudioProgressTimer = () => {
+    if (audioProgressTimer) {
+        return;
+    }
+
+    audioProgressTimer = setInterval(() => {
+        syncAllAudioStates();
+    }, 90);
+};
+
+const toggleAudioPlayback = (attachment) => {
+    const key = getAudioKey(attachment);
+    const element = audioElements.value[key];
+    if (!element) {
+        return;
+    }
+
+    const state = ensureAudioState(attachment);
+    if (!state) {
+        return;
+    }
+
+    if (element.paused) {
+        pauseOtherAudios(key);
+        element.play().then(() => {
+            state.playing = true;
+            startAudioProgressTimer();
+        }).catch(() => {
+            state.playing = false;
+        });
+        return;
+    }
+
+    element.pause();
+    state.playing = false;
+    syncAllAudioStates();
+};
+
+const onAudioLoadedMetadata = (attachment) => {
+    const key = getAudioKey(attachment);
+    const element = audioElements.value[key];
+    const state = ensureAudioState(attachment);
+    if (!element || !state) {
+        return;
+    }
+
+    state.duration = Number.isFinite(element.duration) ? Number(element.duration) : state.duration;
+};
+
+const onAudioTimeUpdate = (attachment) => {
+    const key = getAudioKey(attachment);
+    const element = audioElements.value[key];
+    const state = ensureAudioState(attachment);
+    if (!element || !state) {
+        return;
+    }
+
+    state.currentTime = Number.isFinite(element.currentTime) ? Number(element.currentTime) : 0;
+    state.duration = Number.isFinite(element.duration) ? Number(element.duration) : state.duration;
+    state.playing = !element.paused;
+};
+
+const getEffectiveAudioDuration = (attachment) => {
+    const key = getAudioKey(attachment);
+    const element = audioElements.value[key];
+    const state = ensureAudioState(attachment);
+
+    if (!element || !state) {
+        return 0;
+    }
+
+    if (Number.isFinite(state.duration) && state.duration > 0) {
+        return state.duration;
+    }
+
+    if (Number.isFinite(element.duration) && element.duration > 0) {
+        return Number(element.duration);
+    }
+
+    const seekableEnd = element.seekable && element.seekable.length > 0
+        ? Number(element.seekable.end(element.seekable.length - 1))
+        : 0;
+    if (Number.isFinite(seekableEnd) && seekableEnd > 0) {
+        return seekableEnd;
+    }
+
+    const bufferedEnd = element.buffered && element.buffered.length > 0
+        ? Number(element.buffered.end(element.buffered.length - 1))
+        : 0;
+    if (Number.isFinite(bufferedEnd) && bufferedEnd > 0) {
+        return bufferedEnd;
+    }
+
+    return 0;
+};
+
+const onAudioPlay = () => {
+    startAudioProgressTimer();
+    syncAllAudioStates();
+};
+
+const onAudioPause = () => {
+    syncAllAudioStates();
+};
+
+const onAudioEnded = (attachment) => {
+    const state = ensureAudioState(attachment);
+    if (!state) {
+        return;
+    }
+
+    state.playing = false;
+    state.currentTime = 0;
+    syncAllAudioStates();
+};
+
+const audioProgressPercent = (attachment) => {
+    const state = ensureAudioState(attachment);
+    if (!state) {
+        return 0;
+    }
+
+    const duration = getEffectiveAudioDuration(attachment);
+    if (duration <= 0) {
+        return 0;
+    }
+
+    return Math.max(0, Math.min(100, (state.currentTime / duration) * 100));
+};
+
+const isWaveBarActive = (attachment, barIndex) => {
+    const progress = audioProgressPercent(attachment);
+    const totalBars = voiceWaveformPattern.length;
+    if (totalBars <= 0) {
+        return false;
+    }
+
+    const threshold = ((barIndex + 1) / totalBars) * 100;
+    return progress >= threshold;
+};
+
+const audioProgressStyle = (attachment) => {
+    const progress = audioProgressPercent(attachment);
+    return {
+        left: `calc(${progress}% - 5px)`,
+    };
+};
+
+const audioDurationLabel = (attachment) => {
+    const state = ensureAudioState(attachment);
+    if (!state) {
+        return '0:00';
+    }
+
+    const reference = getEffectiveAudioDuration(attachment) || state.currentTime;
+    return formatAudioTime(reference);
+};
+
+const isAudioPlaying = (attachment) => {
+    const state = ensureAudioState(attachment);
+    return Boolean(state?.playing);
+};
+
+const messageAttachments = computed(() => {
+    return Array.isArray(props.message.attachments) ? props.message.attachments : [];
+});
+
+const imageAttachments = computed(() => {
+    return messageAttachments.value.filter((attachment) => Boolean(attachment?.isImage));
+});
+
+const nonImageAttachments = computed(() => {
+    return messageAttachments.value.filter((attachment) => !attachment?.isImage);
+});
+
+const hasBubbleContent = computed(() => {
+    return String(props.message.text || '').trim() !== '' || imageAttachments.value.length > 0;
+});
+
+const seekAudio = (attachment, event) => {
+    const key = getAudioKey(attachment);
+    const element = audioElements.value[key];
+    const state = ensureAudioState(attachment);
+    const currentTarget = event.currentTarget;
+
+    if (!element || !state || !currentTarget) {
+        return;
+    }
+
+    const duration = getEffectiveAudioDuration(attachment);
+    if (duration <= 0) {
+        return;
+    }
+
+    state.duration = duration;
+
+    const rect = currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) {
+        return;
+    }
+
+    const pointerX = Number(event.clientX || rect.left);
+    const ratio = Math.max(0, Math.min(1, (pointerX - rect.left) / rect.width));
+    element.currentTime = ratio * duration;
+    state.currentTime = element.currentTime;
+};
 
 const isMine = computed(() => String(props.message.senderId) === String(props.currentUserId));
 
@@ -524,6 +903,19 @@ const selectEmoji = (emoji) => {
     emitAction('react', { emoji });
 };
 
+const openImageViewer = (attachment) => {
+    const attachmentId = Number(attachment?.id || 0);
+    const url = String(attachment?.url || '').trim();
+    if (!url) {
+        return;
+    }
+
+    emitAction('open-image-viewer', {
+        attachmentId: attachmentId > 0 ? attachmentId : null,
+        attachmentUrl: url,
+    });
+};
+
 const positionMenu = async () => {
     if (!actionButtonRef.value) {
         return;
@@ -621,6 +1013,14 @@ document.addEventListener('mousedown', onDocumentMouseDown);
 document.addEventListener('keydown', onEscape);
 
 onBeforeUnmount(() => {
+    stopAudioProgressTimer();
+
+    for (const element of Object.values(audioElements.value)) {
+        if (element && !element.paused) {
+            element.pause();
+        }
+    }
+
     document.removeEventListener('mousedown', onDocumentMouseDown);
     document.removeEventListener('keydown', onEscape);
 });

@@ -63,6 +63,34 @@
 			</div>
 		</div>
 
+		<div
+			v-if="isRecording"
+			class="flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50/90 px-3 py-2 text-sm dark:border-rose-900/60 dark:bg-rose-950/30"
+		>
+			<div class="flex items-center gap-2 text-rose-600 dark:text-rose-300">
+				<span class="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
+				<span class="font-medium">Recording {{ recordingDurationLabel }}</span>
+			</div>
+
+			<div class="flex items-center gap-2">
+				<button
+					type="button"
+					class="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+					@click="cancelRecording"
+				>
+					Cancel
+				</button>
+
+				<button
+					type="button"
+					class="rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-emerald-600"
+					@click="stopRecording"
+				>
+					Stop
+				</button>
+			</div>
+		</div>
+
 		<div class="flex items-center gap-2">
 			<input
 				ref="textInput"
@@ -70,7 +98,7 @@
 				type="text"
 				class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
 				:placeholder="placeholder"
-				:disabled="disabled"
+				:disabled="disabled || isRecording"
 				@input="onInput"
 				@focus="onFocus"
 				@blur="onBlur"
@@ -86,16 +114,29 @@
 					type="file"
 					class="hidden"
 					multiple
-					:disabled="disabled"
-					accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.doc,.docx"
+					:disabled="disabled || isRecording"
+					accept=".jpg,.jpeg,.png,.webp,.pdf,.txt,.doc,.docx,.mp3,.wav,.webm,.ogg,.m4a,.aac,audio/*"
 					@change="onPickFiles"
 				>
 			</label>
 
 			<button
+				type="button"
+				class="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+				:disabled="disabled || isRecording || !isRecorderSupported || selectedFiles.length >= 4"
+				@click="startRecording"
+			>
+				<span class="sr-only">Record voice message</span>
+				<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+					<rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/>
+					<path d="M6 11.5a6 6 0 0 0 12 0M12 18v3m-3 0h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+				</svg>
+			</button>
+
+			<button
 				type="submit"
 				class="inline-flex h-11 w-11 items-center justify-center rounded-xl text-emerald-500 transition hover:bg-emerald-50 hover:text-emerald-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
-				:disabled="disabled || (!localValue.trim() && !selectedFiles.length)"
+				:disabled="disabled || isRecording || (!localValue.trim() && !selectedFiles.length)"
 			>
 				<span class="sr-only">{{ sendLabel }}</span>
 				<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -138,10 +179,198 @@ const localValue = ref(props.modelValue);
 const selectedFiles = ref([]);
 const fileInput = ref(null);
 const textInput = ref(null);
+const isRecording = ref(false);
+const recordingSeconds = ref(0);
+const mediaRecorder = ref(null);
+const mediaStream = ref(null);
+const recordedChunks = ref([]);
+let recordingTimer = null;
 let typingTimer = null;
 let typingHeartbeat = null;
 const isTyping = ref(false);
 const isFocused = ref(false);
+
+const isRecorderSupported = computed(() => {
+	return typeof window !== 'undefined'
+		&& typeof window.MediaRecorder !== 'undefined'
+		&& typeof navigator !== 'undefined'
+		&& Boolean(navigator.mediaDevices?.getUserMedia);
+});
+
+const recordingDurationLabel = computed(() => {
+	const totalSeconds = Number(recordingSeconds.value || 0);
+	const minutes = Math.floor(totalSeconds / 60);
+	const seconds = totalSeconds % 60;
+	return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+});
+
+const detectAudioRecordingMimeType = () => {
+	if (typeof window === 'undefined' || typeof window.MediaRecorder === 'undefined') {
+		return '';
+	}
+
+	const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg', 'audio/mp4'];
+	for (const candidate of candidates) {
+		if (window.MediaRecorder.isTypeSupported(candidate)) {
+			return candidate;
+		}
+	}
+
+	return '';
+};
+
+const extensionFromMimeType = (mimeType) => {
+	if (mimeType.includes('ogg')) {
+		return 'ogg';
+	}
+
+	if (mimeType.includes('mp4')) {
+		return 'm4a';
+	}
+
+	if (mimeType.includes('wav')) {
+		return 'wav';
+	}
+
+	return 'webm';
+};
+
+const addFilesToSelection = (files) => {
+	const mapped = files.map((file) => {
+		const isImage = String(file.type || '').startsWith('image/');
+		return {
+			file,
+			isImage,
+			previewUrl: isImage ? URL.createObjectURL(file) : null,
+		};
+	});
+
+	const next = [...selectedFiles.value, ...mapped].slice(0, 4);
+	const dropped = [...selectedFiles.value, ...mapped].slice(4);
+
+	for (const item of dropped) {
+		if (item?.previewUrl) {
+			URL.revokeObjectURL(item.previewUrl);
+		}
+	}
+
+	selectedFiles.value = next;
+};
+
+const releaseRecordingStream = () => {
+	if (mediaStream.value) {
+		for (const track of mediaStream.value.getTracks()) {
+			track.stop();
+		}
+	}
+
+	mediaStream.value = null;
+};
+
+const clearRecordingTimer = () => {
+	if (recordingTimer) {
+		clearInterval(recordingTimer);
+		recordingTimer = null;
+	}
+};
+
+const finalizeRecording = ({ save }) => {
+	clearRecordingTimer();
+	isRecording.value = false;
+
+	const chunks = [...recordedChunks.value];
+	recordedChunks.value = [];
+
+	const recorderMimeType = String(mediaRecorder.value?.mimeType || detectAudioRecordingMimeType() || 'audio/webm');
+	mediaRecorder.value = null;
+	releaseRecordingStream();
+
+	if (!save || !chunks.length) {
+		recordingSeconds.value = 0;
+		return;
+	}
+
+	const blob = new Blob(chunks, { type: recorderMimeType });
+	const extension = extensionFromMimeType(recorderMimeType);
+	const voiceFile = new File([blob], `voice-${Date.now()}.${extension}`, {
+		type: recorderMimeType,
+		lastModified: Date.now(),
+	});
+
+	addFilesToSelection([voiceFile]);
+	recordingSeconds.value = 0;
+};
+
+const stopRecording = () => {
+	if (!mediaRecorder.value || mediaRecorder.value.state === 'inactive') {
+		finalizeRecording({ save: false });
+		return;
+	}
+
+	mediaRecorder.value.stop();
+};
+
+const cancelRecording = () => {
+	if (!mediaRecorder.value || mediaRecorder.value.state === 'inactive') {
+		finalizeRecording({ save: false });
+		return;
+	}
+
+	mediaRecorder.value.__discard = true;
+	mediaRecorder.value.stop();
+};
+
+const startRecording = async () => {
+	if (!isRecorderSupported.value || isRecording.value || props.disabled || selectedFiles.value.length >= 4) {
+		return;
+	}
+
+	try {
+		const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+		const mimeType = detectAudioRecordingMimeType();
+		const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+
+		recordedChunks.value = [];
+		mediaStream.value = stream;
+		mediaRecorder.value = recorder;
+		recordingSeconds.value = 0;
+		isRecording.value = true;
+
+		recorder.ondataavailable = (event) => {
+			if (event.data && event.data.size > 0) {
+				recordedChunks.value.push(event.data);
+			}
+		};
+
+		recorder.onstop = () => {
+			const save = recorder.__discard !== true;
+			recorder.__discard = false;
+			finalizeRecording({ save });
+		};
+
+		recorder.onerror = () => {
+			finalizeRecording({ save: false });
+		};
+
+		recorder.start(200);
+		recordingTimer = setInterval(() => {
+			recordingSeconds.value += 1;
+		}, 1000);
+	} catch {
+		releaseRecordingStream();
+		mediaRecorder.value = null;
+		isRecording.value = false;
+		recordingSeconds.value = 0;
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Microphone access is unavailable. Please allow microphone permission.',
+				timeout: 3200,
+			},
+		}));
+	}
+};
 
 const replyPreviewText = computed(() => {
 	if (!props.replyPreview) {
@@ -228,25 +457,7 @@ const onPickFiles = (event) => {
 		return;
 	}
 
-	const mapped = files.map((file) => {
-		const isImage = String(file.type || '').startsWith('image/');
-		return {
-			file,
-			isImage,
-			previewUrl: isImage ? URL.createObjectURL(file) : null,
-		};
-	});
-
-	const next = [...selectedFiles.value, ...mapped].slice(0, 4);
-	const dropped = [...selectedFiles.value, ...mapped].slice(4);
-
-	for (const item of dropped) {
-		if (item?.previewUrl) {
-			URL.revokeObjectURL(item.previewUrl);
-		}
-	}
-
-	selectedFiles.value = next;
+	addFilesToSelection(files);
 
 	if (fileInput.value) {
 		fileInput.value.value = '';
@@ -265,6 +476,14 @@ const removeFile = (index) => {
 onBeforeUnmount(() => {
 	clearTimeout(typingTimer);
 	stopTypingHeartbeat();
+	clearRecordingTimer();
+
+	if (mediaRecorder.value && mediaRecorder.value.state !== 'inactive') {
+		mediaRecorder.value.__discard = true;
+		mediaRecorder.value.stop();
+	}
+
+	releaseRecordingStream();
 
 	for (const item of selectedFiles.value) {
 		if (item?.previewUrl) {

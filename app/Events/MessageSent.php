@@ -83,6 +83,7 @@ class MessageSent implements ShouldBroadcastNow
                     'mimeType' => $attachment->mime_type,
                     'sizeKb' => (int) ceil(((int) $attachment->file_size) / 1024),
                     'isImage' => str_starts_with((string) $attachment->mime_type, 'image/'),
+                    'isAudio' => str_starts_with((string) $attachment->mime_type, 'audio/'),
                 ])->values()->all(),
             ],
         ];
