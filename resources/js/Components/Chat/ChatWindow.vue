@@ -152,49 +152,83 @@
 			</div>
 
 			<div class="mt-6">
-				<p class="text-lg font-semibold text-slate-100">Media</p>
-				<div v-if="mediaAttachments.length" class="mt-3 grid grid-cols-3 gap-2">
-					<a v-for="(attachment, index) in mediaPreview" :key="attachment.id" :href="attachment.url" target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-xl" :class="index === 2 && remainingMediaCount > 0 ? 'relative' : ''">
-						<img :src="attachment.url" :alt="attachment.name" class="h-20 w-full object-cover">
-						<div v-if="index === 2 && remainingMediaCount > 0" class="absolute inset-0 flex items-center justify-center bg-slate-950/65 text-lg font-semibold text-white">+{{ remainingMediaCount }}</div>
-					</a>
+				<button
+					type="button"
+					class="flex w-full items-center justify-between rounded-lg px-1 py-1 text-left transition hover:bg-slate-800/40"
+					@click="mediaSectionExpanded = !mediaSectionExpanded"
+				>
+					<p class="text-lg font-semibold text-slate-100">Media</p>
+					<svg class="h-4 w-4 text-slate-300 transition" :class="mediaSectionExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				</button>
+				<div v-if="mediaSectionExpanded">
+					<div v-if="mediaAttachments.length" class="mt-3 grid grid-cols-3 gap-2">
+						<a v-for="(attachment, index) in mediaPreview" :key="attachment.id" :href="attachment.url" target="_blank" rel="noopener noreferrer" class="block overflow-hidden rounded-xl" :class="index === 2 && remainingMediaCount > 0 ? 'relative' : ''">
+							<img :src="attachment.url" :alt="attachment.name" class="h-20 w-full object-cover">
+							<div v-if="index === 2 && remainingMediaCount > 0" class="absolute inset-0 flex items-center justify-center bg-slate-950/65 text-lg font-semibold text-white">+{{ remainingMediaCount }}</div>
+						</a>
+					</div>
+					<p v-else class="mt-2 text-sm text-slate-400">No shared media yet.</p>
 				</div>
-				<p v-else class="mt-2 text-sm text-slate-400">No shared media yet.</p>
 			</div>
 
 			<div class="mt-6">
-				<p class="text-lg font-semibold text-slate-100">Files</p>
-				<div v-if="fileAttachments.length" class="mt-3 space-y-2">
-					<a
-						v-for="file in fileAttachments"
-						:key="file.id"
-						:href="file.url"
-						:download="file.name || 'attachment'"
-						class="flex items-center justify-between rounded-xl bg-slate-700/70 px-3 py-2.5 transition hover:bg-slate-700"
-					>
-						<div class="min-w-0">
-							<p class="truncate text-sm font-semibold text-slate-100">{{ file.name }}</p>
-							<p class="mt-0.5 text-xs text-slate-300">{{ formatFileMeta(file) }}</p>
-						</div>
-						<svg class="h-4 w-4 shrink-0 text-slate-200" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 16v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-					</a>
+				<button
+					type="button"
+					class="flex w-full items-center justify-between rounded-lg px-1 py-1 text-left transition hover:bg-slate-800/40"
+					@click="filesSectionExpanded = !filesSectionExpanded"
+				>
+					<p class="text-lg font-semibold text-slate-100">Files</p>
+					<svg class="h-4 w-4 text-slate-300 transition" :class="filesSectionExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+				</button>
+				<div v-if="filesSectionExpanded">
+					<div v-if="fileAttachments.length" class="mt-3 space-y-2">
+						<a
+							v-for="file in fileAttachments"
+							:key="file.id"
+							:href="file.url"
+							:download="file.name || 'attachment'"
+							class="flex items-center justify-between rounded-xl bg-slate-700/70 px-3 py-2.5 transition hover:bg-slate-700"
+						>
+							<div class="min-w-0">
+								<p class="truncate text-sm font-semibold text-slate-100">{{ file.name }}</p>
+								<p class="mt-0.5 text-xs text-slate-300">{{ formatFileMeta(file) }}</p>
+							</div>
+							<svg class="h-4 w-4 shrink-0 text-slate-200" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 16v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+						</a>
+					</div>
+					<p v-else class="mt-2 text-sm text-slate-400">No shared files yet.</p>
 				</div>
-				<p v-else class="mt-2 text-sm text-slate-400">No shared files yet.</p>
 			</div>
 
 			<div class="mt-6 border-t border-slate-700 pt-4">
-				<div class="flex items-center justify-between">
+				<div class="flex items-center justify-between gap-3">
 					<div>
 						<p class="text-base font-semibold text-white">Mute notifications</p>
-						<p class="text-xs text-slate-400">Silence alerts for this chat</p>
+						<p class="text-xs text-slate-400">{{ muteStatusLabel }}</p>
 					</div>
+					<select
+						v-model="selectedMuteOption"
+						class="rounded-md border border-slate-600 bg-slate-800 px-2 py-1.5 text-xs text-slate-100"
+					>
+						<option v-for="option in muteOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+					</select>
+				</div>
+
+				<div class="mt-3 flex items-center gap-2">
 					<button
 						type="button"
-						class="relative inline-flex h-7 w-12 items-center rounded-full transition"
-						:class="panelMuteNotifications ? 'bg-emerald-500' : 'bg-slate-600'"
-						@click="panelMuteNotifications = !panelMuteNotifications"
+						class="inline-flex items-center rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-500"
+						@click="applyMuteSelection"
 					>
-						<span class="h-5 w-5 rounded-full bg-white transition" :class="panelMuteNotifications ? 'translate-x-6' : 'translate-x-1'" />
+						Apply
+					</button>
+
+					<button
+						type="button"
+						class="inline-flex items-center rounded-lg border border-slate-600 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-slate-800"
+						@click="clearMuteNotifications"
+					>
+						Unmute
 					</button>
 				</div>
 			</div>
@@ -479,7 +513,10 @@ const selectedConversationId = ref(props.initialConversationId ?? props.conversa
 const draft = ref('');
 const replyPreview = ref(null);
 const showInfoPanel = ref(false);
-const panelMuteNotifications = ref(false);
+const mediaSectionExpanded = ref(false);
+const filesSectionExpanded = ref(false);
+const selectedMuteOption = ref('off');
+const muteUntilByConversation = ref({});
 const messagesContainer = ref(null);
 const messageInputRef = ref(null);
 const shouldAutoScroll = ref(true);
@@ -503,6 +540,15 @@ const IMAGE_VIEWER_MIN_ZOOM = 1;
 const IMAGE_VIEWER_MAX_ZOOM = 3;
 const IMAGE_VIEWER_ZOOM_STEP = 0.25;
 const IMAGE_VIEWER_SWIPE_THRESHOLD = 56;
+const muteOptions = [
+	{ value: 'off', label: 'Off' },
+	{ value: '15m', label: '15 minutes' },
+	{ value: '1h', label: '1 hour' },
+	{ value: '8h', label: '8 hours' },
+	{ value: '1d', label: '1 day' },
+	{ value: '7d', label: '7 days' },
+	{ value: 'until-change', label: 'Until I turn it back on' },
+];
 let scrollAnimationTimer = null;
 let jumpClickAnimationTimer = null;
 let replyTargetHighlightTimer = null;
@@ -709,6 +755,29 @@ const showJumpToLatestButton = computed(() => {
 	return Boolean(activeConversation.value && activeMessages.value.length > 0 && !shouldAutoScroll.value);
 });
 
+const muteStatusLabel = computed(() => {
+	const conversationId = Number(selectedConversationId.value || 0);
+	if (!conversationId) {
+		return 'Silence alerts for this chat';
+	}
+
+	const entry = muteUntilByConversation.value[String(conversationId)] || null;
+	if (!entry || entry.option === 'off') {
+		return 'Notifications are enabled';
+	}
+
+	if (entry.option === 'until-change') {
+		return 'Muted until you unmute';
+	}
+
+	const expiresAt = Number(entry.expiresAt || 0);
+	if (!expiresAt || expiresAt <= Date.now()) {
+		return 'Notifications are enabled';
+	}
+
+	return `Muted until ${new Date(expiresAt).toLocaleString()}`;
+});
+
 const imageViewerItems = computed(() => {
 	return activeMessages.value.flatMap((message) => {
 		const attachments = Array.isArray(message.attachments) ? message.attachments : [];
@@ -864,6 +933,22 @@ watch(() => selectedConversationId.value, () => {
 	shouldAutoScroll.value = true;
 	lastAutoLoadAt.value = 0;
 	replyPreview.value = null;
+
+	const conversationId = Number(selectedConversationId.value || 0);
+	const entry = muteUntilByConversation.value[String(conversationId)] || null;
+	if (entry?.option && entry.option !== 'off') {
+		const expiresAt = Number(entry.expiresAt || 0);
+		if (!expiresAt || expiresAt > Date.now()) {
+			selectedMuteOption.value = String(entry.option);
+		} else {
+			delete muteUntilByConversation.value[String(conversationId)];
+			muteUntilByConversation.value = { ...muteUntilByConversation.value };
+			selectedMuteOption.value = 'off';
+		}
+	} else {
+		selectedMuteOption.value = 'off';
+	}
+
 	lockToBottomAfterLayout();
 });
 
@@ -1237,6 +1322,71 @@ const emitPanelAction = (action) => {
 		conversationId: selectedConversationId.value,
 		conversation: activeConversation.value,
 	});
+};
+
+const resolveMuteExpiresAt = (option) => {
+	const now = Date.now();
+	if (option === '15m') {
+		return now + (15 * 60 * 1000);
+	}
+
+	if (option === '1h') {
+		return now + (60 * 60 * 1000);
+	}
+
+	if (option === '8h') {
+		return now + (8 * 60 * 60 * 1000);
+	}
+
+	if (option === '1d') {
+		return now + (24 * 60 * 60 * 1000);
+	}
+
+	if (option === '7d') {
+		return now + (7 * 24 * 60 * 60 * 1000);
+	}
+
+	if (option === 'until-change') {
+		return null;
+	}
+
+	return 0;
+};
+
+const applyMuteSelection = () => {
+	const conversationId = Number(selectedConversationId.value || 0);
+	if (!conversationId) {
+		return;
+	}
+
+	const option = String(selectedMuteOption.value || 'off');
+	if (option === 'off') {
+		delete muteUntilByConversation.value[String(conversationId)];
+		muteUntilByConversation.value = { ...muteUntilByConversation.value };
+		emitPanelAction('unmute-notifications');
+		return;
+	}
+
+	muteUntilByConversation.value = {
+		...muteUntilByConversation.value,
+		[String(conversationId)]: {
+			option,
+			expiresAt: resolveMuteExpiresAt(option),
+		},
+	};
+
+	emit('panel-action', {
+		action: 'mute-notifications',
+		conversationId,
+		conversation: activeConversation.value,
+		option,
+		expiresAt: muteUntilByConversation.value[String(conversationId)]?.expiresAt ?? null,
+	});
+};
+
+const clearMuteNotifications = () => {
+	selectedMuteOption.value = 'off';
+	applyMuteSelection();
 };
 
 const handleLoadOlderMessages = () => {
