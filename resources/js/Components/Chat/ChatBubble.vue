@@ -1,6 +1,6 @@
 <template>
     <div class="w-full" :class="[
-        isGroupStart ? 'mt-4' : 'mt-1',
+        'mt-1',
         hasReactions ? 'mb-5' : ''
     ]">
         <div v-if="showTimeDivider" class="my-4 flex justify-center">

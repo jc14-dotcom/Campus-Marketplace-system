@@ -91,18 +91,20 @@
 			</div>
 		</div>
 
-		<div class="flex items-center gap-2">
-			<input
+		<div class="flex items-end gap-2">
+			<textarea
 				ref="textInput"
 				v-model="localValue"
-				type="text"
-				class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+				rows="1"
+				class="w-full resize-none rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+				style="min-height: 46px; max-height: 140px;"
 				:placeholder="placeholder"
 				:disabled="disabled || isRecording"
 				@input="onInput"
+				@keydown="onComposerKeydown"
 				@focus="onFocus"
 				@blur="onBlur"
-			>
+			/>
 
 			<label class="inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
 				<span class="sr-only">Attach files</span>
@@ -149,7 +151,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
 	modelValue: {
@@ -395,9 +397,22 @@ const replyAttachmentPreview = computed(() => {
 
 watch(() => props.modelValue, (nextValue) => {
 	localValue.value = nextValue;
-});
+	nextTick(() => {
+		resizeComposer();
+	});
+}, { immediate: true });
+
+const resizeComposer = () => {
+	if (!textInput.value) {
+		return;
+	}
+
+	textInput.value.style.height = 'auto';
+	textInput.value.style.height = `${Math.min(textInput.value.scrollHeight, 140)}px`;
+};
 
 const onInput = () => {
+	resizeComposer();
 	emit('update:modelValue', localValue.value);
 
 	if (!isTyping.value) {
@@ -412,6 +427,19 @@ const onInput = () => {
 			emit('typing-stop');
 		}
 	}, 1200);
+};
+
+const onComposerKeydown = (event) => {
+	if (event.key !== 'Enter') {
+		return;
+	}
+
+	if (event.shiftKey || event.altKey) {
+		return;
+	}
+
+	event.preventDefault();
+	submitMessage();
 };
 
 const startTypingHeartbeat = () => {
@@ -504,6 +532,7 @@ const submitMessage = () => {
 		attachments: selectedFiles.value.map((item) => item.file),
 	});
 	localValue.value = '';
+	resizeComposer();
 	for (const item of selectedFiles.value) {
 		if (item?.previewUrl) {
 			URL.revokeObjectURL(item.previewUrl);
