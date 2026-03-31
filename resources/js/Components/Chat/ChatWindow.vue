@@ -964,6 +964,28 @@ watch(() => props.composerAction?.token, async () => {
 		return;
 	}
 
+	if (String(props.composerAction?.type || '') === 'prefill') {
+		const actionConversationId = Number(props.composerAction?.conversationId || 0);
+		if (actionConversationId && actionConversationId !== Number(selectedConversationId.value || 0)) {
+			return;
+		}
+
+		const incomingText = String(props.composerAction?.text || '').trim();
+		if (!incomingText) {
+			return;
+		}
+
+		if (!String(draft.value || '').trim()) {
+			draft.value = incomingText;
+		} else if (!String(draft.value || '').includes(incomingText)) {
+			draft.value = `${draft.value}\n${incomingText}`;
+		}
+
+		await nextTick();
+		messageInputRef.value?.focusInput?.();
+		return;
+	}
+
 	if (String(props.composerAction?.type || '') !== 'reply') {
 		return;
 	}

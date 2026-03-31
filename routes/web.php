@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\ChatController;
+use App\Http\Controllers\FollowController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SavedItemController;
+use App\Http\Controllers\SellerController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +22,10 @@ Route::get('/dashboard', function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('/marketplace', [MarketplaceController::class, 'index'])->name('marketplace.index');
+    Route::get('/sellers', [SellerController::class, 'index'])->name('sellers.index');
+    Route::get('/sellers/{seller}', [SellerController::class, 'show'])->name('sellers.show');
+    Route::post('/sellers/{seller}/follow', [FollowController::class, 'store'])->name('sellers.follow');
+    Route::delete('/sellers/{seller}/follow', [FollowController::class, 'destroy'])->name('sellers.unfollow');
     Route::get('/saved-items', [SavedItemController::class, 'index'])->name('saved-items.index');
     Route::post('/saved-items/{product}', [SavedItemController::class, 'store'])->name('saved-items.store');
     Route::delete('/saved-items/{product}', [SavedItemController::class, 'destroy'])->name('saved-items.destroy');

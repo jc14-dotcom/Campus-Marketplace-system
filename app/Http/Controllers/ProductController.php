@@ -6,6 +6,7 @@ use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\SellerService;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\UploadedFile;
@@ -17,6 +18,10 @@ use Inertia\Response;
 
 class ProductController extends Controller
 {
+    public function __construct(private readonly SellerService $sellerService)
+    {
+    }
+
     public function mine(Request $request): Response
     {
         $queryText = trim((string) $request->string('q')->value());
@@ -61,6 +66,8 @@ class ProductController extends Controller
 
     public function create(): Response
     {
+        $this->authorize('create', Product::class);
+
         return Inertia::render('ProductCreate', [
             'categories' => Category::query()
                 ->orderBy('name')
@@ -71,6 +78,8 @@ class ProductController extends Controller
 
     public function store(StoreProductRequest $request): RedirectResponse
     {
+        $this->authorize('create', Product::class);
+
         $validated = $request->safe()->except('images');
 
         $product = Product::query()->create([
@@ -89,7 +98,26 @@ class ProductController extends Controller
 
     public function show(Product $product): Response
     {
-        $product->load(['user', 'category', 'images']);
+        $this->authorize('view', $product);
+
+        $product->load([
+            'user' => fn ($query) => $query
+                ->with([
+                    'latestProduct' => fn ($latestProductQuery) => $latestProductQuery->select([
+                        'products.id',
+                        'products.user_id',
+                        'products.title',
+                        'products.status',
+                    ]),
+                ])
+                ->withCount([
+                    'followerLinks as followers_count',
+                    'products as available_products_count' => fn ($productQuery) => $productQuery->where('status', 'available'),
+                ]),
+            'category',
+            'images',
+        ]);
+
         $isSaved = Auth::check()
             ? $product->wishlists()->where('user_id', Auth::id())->exists()
             : false;
@@ -113,19 +141,14 @@ class ProductController extends Controller
                 'condition' => $product->condition,
                 'isSaved' => $isSaved,
             ],
-            'seller' => [
-                'id' => $product->user->id,
-                'name' => $product->user->name,
-                'role' => 'Seller',
-                'avatar' => $product->user->avatar_url,
-            ],
+            'seller' => $this->sellerService->buildSellerSummary($product->user, Auth::user()),
             'canEdit' => Auth::id() === $product->user_id,
         ]);
     }
 
     public function edit(Product $product): Response
     {
-        abort_unless(Auth::id() === $product->user_id, 403);
+        $this->authorize('update', $product);
 
         $product->load('images');
 
@@ -154,7 +177,7 @@ class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse
     {
-        abort_unless(Auth::id() === $product->user_id, 403);
+        $this->authorize('update', $product);
 
         $validated = $request->safe()->except('images');
 
@@ -172,7 +195,7 @@ class ProductController extends Controller
 
     public function destroy(Product $product): RedirectResponse
     {
-        abort_unless(Auth::id() === $product->user_id, 403);
+        $this->authorize('delete', $product);
 
         $this->deleteProductImages($product);
 

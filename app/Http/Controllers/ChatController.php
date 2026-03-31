@@ -34,6 +34,8 @@ class ChatController extends Controller
     {
         $user = $request->user();
         $selectedConversationId = (int) $request->integer('conversation');
+        $contextProductId = max(0, (int) $request->integer('contextProductId'));
+        $contextProductTitle = trim((string) $request->string('contextProductTitle')->value());
 
         $conversations = Conversation::query()
             ->where(function ($query) use ($user) {
@@ -144,9 +146,20 @@ class ChatController extends Controller
 
         $this->broadcastUnreadCount((int) $user->id);
 
+        $composerContext = null;
+        if ($selectedConversationId > 0 && $contextProductId > 0 && $contextProductTitle !== '') {
+            $composerContext = [
+                'token' => now()->valueOf(),
+                'type' => 'prefill',
+                'conversationId' => $selectedConversationId,
+                'text' => sprintf('Hi! I am interested in "%s".', $contextProductTitle),
+            ];
+        }
+
         return Inertia::render('ChatPage', [
             'currentUserId' => (int) $user->id,
             'initialConversationId' => $selectedConversationId > 0 ? $selectedConversationId : null,
+            'composerContext' => $composerContext,
             'conversations' => $this->transformConversations(
                 $conversations,
                 (int) $user->id,
@@ -161,10 +174,9 @@ class ChatController extends Controller
 
     public function conversationMessages(Request $request, Conversation $conversation): JsonResponse
     {
-        $userId = (int) $request->user()->id;
-        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+        $this->authorize('view', $conversation);
 
-        abort_unless($isParticipant, 403);
+        $userId = (int) $request->user()->id;
 
         $validated = $request->validate([
             'beforeMessageId' => ['nullable', 'integer'],
@@ -195,18 +207,60 @@ class ChatController extends Controller
     public function storeConversation(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'product_id' => ['required', 'integer', 'exists:products,id'],
+            'product_id' => ['nullable', 'integer', 'exists:products,id', 'required_without:seller_id'],
+            'seller_id' => ['nullable', 'integer', 'exists:users,id', 'required_without:product_id'],
+            'inquiry_product_id' => ['nullable', 'integer', 'exists:products,id'],
         ]);
 
         $user = $request->user();
-        $product = Product::query()->select(['id', 'user_id'])->findOrFail($validated['product_id']);
 
-        if ((int) $product->user_id === (int) $user->id) {
+        $product = null;
+        $sellerId = 0;
+
+        if (!empty($validated['product_id'])) {
+            $product = Product::query()
+                ->select(['id', 'user_id', 'title'])
+                ->findOrFail((int) $validated['product_id']);
+
+            $sellerId = (int) $product->user_id;
+        } else {
+            $seller = User::query()->select(['id'])->findOrFail((int) $validated['seller_id']);
+            $sellerId = (int) $seller->id;
+
+            if (!empty($validated['inquiry_product_id'])) {
+                $product = Product::query()
+                    ->select(['id', 'user_id', 'title'])
+                    ->where('user_id', $sellerId)
+                    ->find((int) $validated['inquiry_product_id']);
+            }
+
+            if (!$product) {
+                $product = Product::query()
+                    ->select(['id', 'user_id', 'title'])
+                    ->where('user_id', $sellerId)
+                    ->where('status', 'available')
+                    ->latest()
+                    ->first();
+            }
+
+            if (!$product) {
+                $product = Product::query()
+                    ->select(['id', 'user_id', 'title'])
+                    ->where('user_id', $sellerId)
+                    ->latest()
+                    ->first();
+            }
+
+            if (!$product) {
+                return back()->with('error', 'This seller has no listings yet, so chat cannot be opened right now.');
+            }
+        }
+
+        if ($sellerId === (int) $user->id) {
             return back()->with('error', 'You cannot start a chat with yourself.');
         }
 
         $currentUserId = (int) $user->id;
-        $sellerId = (int) $product->user_id;
         $participantLowId = min($currentUserId, $sellerId);
         $participantHighId = max($currentUserId, $sellerId);
 
@@ -229,17 +283,23 @@ class ChatController extends Controller
             ]);
         }
 
+        $query = ['conversation' => (int) $conversation->id];
+
+        if ($product) {
+            $query['contextProductId'] = (int) $product->id;
+            $query['contextProductTitle'] = (string) $product->title;
+        }
+
         return redirect()
-            ->route('chat.index', ['conversation' => $conversation->id])
+            ->route('chat.index', $query)
             ->with('success', 'Conversation opened.');
     }
 
     public function destroyConversation(Request $request, Conversation $conversation): RedirectResponse
     {
-        $userId = (int) $request->user()->id;
-        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+        $this->authorize('delete', $conversation);
 
-        abort_unless($isParticipant, 403);
+        $userId = (int) $request->user()->id;
 
         $conversation->delete();
 
@@ -279,6 +339,8 @@ class ChatController extends Controller
                     ->orWhere('seller_id', $user->id);
             })
             ->firstOrFail();
+
+        $this->authorize('sendMessage', $conversation);
 
         $senderId = (int) $user->id;
         $recipientId = (int) $conversation->buyer_id === $senderId
@@ -357,10 +419,9 @@ class ChatController extends Controller
 
     public function blockConversationUser(Request $request, Conversation $conversation): JsonResponse
     {
-        $userId = (int) $request->user()->id;
-        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+        $this->authorize('view', $conversation);
 
-        abort_unless($isParticipant, 403);
+        $userId = (int) $request->user()->id;
 
         $targetUserId = (int) $conversation->buyer_id === $userId
             ? (int) $conversation->seller_id
@@ -435,10 +496,9 @@ class ChatController extends Controller
 
     public function markConversationRead(Request $request, Conversation $conversation): JsonResponse
     {
-        $userId = (int) $request->user()->id;
-        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
+        $this->authorize('markRead', $conversation);
 
-        abort_unless($isParticipant, 403);
+        $userId = (int) $request->user()->id;
 
         $validated = $request->validate([
             'messageIds' => ['nullable', 'array'],
@@ -463,9 +523,7 @@ class ChatController extends Controller
     {
         $userId = (int) $request->user()->id;
         $conversation = Conversation::query()->findOrFail((int) $message->conversation_id);
-        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
-
-        abort_unless($isParticipant, 403);
+        $this->authorize('view', $conversation);
 
         $messageId = (int) $message->id;
         $conversationId = (int) $conversation->id;
@@ -490,9 +548,7 @@ class ChatController extends Controller
         ]);
 
         $conversation = Conversation::query()->findOrFail((int) $message->conversation_id);
-        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
-
-        abort_unless($isParticipant, 403);
+        $this->authorize('view', $conversation);
 
         Log::warning('chat.message.reported', [
             'reporter_id' => $userId,
@@ -516,8 +572,7 @@ class ChatController extends Controller
         ]);
 
         $conversation = Conversation::query()->findOrFail((int) $message->conversation_id);
-        $isParticipant = (int) $conversation->buyer_id === $userId || (int) $conversation->seller_id === $userId;
-        abort_unless($isParticipant, 403);
+        $this->authorize('view', $conversation);
 
         $emoji = trim((string) ($validated['emoji'] ?? ''));
 
@@ -590,12 +645,10 @@ class ChatController extends Controller
         ]);
 
         $sourceConversation = Conversation::query()->findOrFail((int) $message->conversation_id);
-        $isSourceParticipant = (int) $sourceConversation->buyer_id === $userId || (int) $sourceConversation->seller_id === $userId;
-        abort_unless($isSourceParticipant, 403);
+        $this->authorize('view', $sourceConversation);
 
         $targetConversation = Conversation::query()->findOrFail((int) $validated['targetConversationId']);
-        $isTargetParticipant = (int) $targetConversation->buyer_id === $userId || (int) $targetConversation->seller_id === $userId;
-        abort_unless($isTargetParticipant, 403);
+        $this->authorize('view', $targetConversation);
 
         $recipientId = (int) $targetConversation->buyer_id === $userId
             ? (int) $targetConversation->seller_id

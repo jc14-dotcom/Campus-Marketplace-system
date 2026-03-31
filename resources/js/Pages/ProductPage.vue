@@ -23,8 +23,9 @@ const props = defineProps({
 });
 
 const product = ref(normalizeProduct(props.product));
-const seller = normalizeSeller(props.seller);
+const seller = ref(normalizeSeller(props.seller));
 const isSavePending = ref(false);
+const isFollowPending = ref(false);
 const queuedSaveTarget = ref(null);
 const committedSaveState = ref(Boolean(product.value.isSaved));
 
@@ -37,14 +38,38 @@ watch(() => props.product, (nextProduct) => {
 	}
 }, { deep: true });
 
-const onFollow = (payload) => {
-	window.dispatchEvent(new CustomEvent('app:toast', {
-		detail: {
-			type: 'info',
-			message: `You followed ${payload.name}.`,
-			timeout: 2800,
-		},
-	}));
+watch(() => props.seller, (nextSeller) => {
+	seller.value = normalizeSeller(nextSeller);
+}, { deep: true });
+
+const onFollow = async () => {
+	if (isFollowPending.value || seller.value.isOwnProfile || !seller.value.canFollow) {
+		return;
+	}
+
+	isFollowPending.value = true;
+
+	try {
+		if (seller.value.isFollowing) {
+			const { data } = await window.axios.delete(route('sellers.unfollow', seller.value.id));
+			seller.value.isFollowing = Boolean(data?.isFollowing || false);
+			seller.value.followersCount = Number(data?.followersCount || 0);
+		} else {
+			const { data } = await window.axios.post(route('sellers.follow', seller.value.id));
+			seller.value.isFollowing = Boolean(data?.isFollowing || false);
+			seller.value.followersCount = Number(data?.followersCount || 0);
+		}
+	} catch {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Unable to update follow status right now.',
+				timeout: 3200,
+			},
+		}));
+	} finally {
+		isFollowPending.value = false;
+	}
 };
 
 const onMessage = () => {
@@ -154,7 +179,7 @@ const toggleSaved = () => {
 				</ProductInfo>
 
 				<div class="space-y-4">
-					<SellerCard :seller="seller" :show-actions="!props.canEdit" @follow="onFollow" @message="onMessage" />
+					<SellerCard :seller="seller" :follow-pending="isFollowPending" :show-actions="!props.canEdit" @follow="onFollow" @message="onMessage" />
 					<div v-if="props.canEdit" class="glass-panel rounded-xl p-4 text-sm text-slate-600 dark:text-slate-300">
 						This is your own listing. Buyer actions are hidden for a cleaner management view.
 					</div>

@@ -17,6 +17,18 @@ export const normalizeSeller = (seller = {}) => ({
     name: String(seller.name || 'Seller'),
     role: String(seller.role || 'Seller'),
     avatar: String(seller.avatar || '/images/avatar-default.svg'),
+    isFollowing: Boolean(seller.isFollowing || false),
+    followersCount: Number(seller.followersCount || 0),
+    productsCount: Number(seller.productsCount || 0),
+    profileUrl: String(seller.profileUrl || ''),
+    isOwnProfile: Boolean(seller.isOwnProfile || false),
+    canFollow: seller.canFollow !== undefined ? Boolean(seller.canFollow) : true,
+    canMessage: seller.canMessage !== undefined ? Boolean(seller.canMessage) : true,
+    blockedByMe: Boolean(seller.blockedByMe || false),
+    blockedBySeller: Boolean(seller.blockedBySeller || false),
+    defaultInquiryProductId: seller.defaultInquiryProductId != null
+        ? Number(seller.defaultInquiryProductId)
+        : null,
 });
 
 export const normalizeMessage = (message = {}) => ({

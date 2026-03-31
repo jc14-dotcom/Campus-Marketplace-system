@@ -18,13 +18,8 @@ const navItems = computed(() => [
     },
     { label: 'My Listings', href: route('products.mine') },
     {
-        label: 'Best Sellers',
-        href: route('marketplace.index'),
-        data: { sort: 'best' },
-        only: ['products', 'filters'],
-        preserveState: true,
-        preserveScroll: true,
-        replace: true,
+        label: 'Sellers',
+        href: route('sellers.index'),
     },
     {
         label: 'Deals',

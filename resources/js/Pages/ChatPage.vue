@@ -20,6 +20,10 @@ const props = defineProps({
 		type: [Number, String],
 		default: null,
 	},
+	composerContext: {
+		type: Object,
+		default: null,
+	},
 	errors: {
 		type: Object,
 		default: () => ({}),
@@ -60,6 +64,26 @@ const currentUserAvatar = computed(() => {
 	);
 });
 let optimisticMessageId = -1;
+
+const applyComposerContext = (context) => {
+	const token = Number(context?.token || 0);
+	const text = String(context?.text || '').trim();
+	const type = String(context?.type || '');
+	if (!token || !text || type !== 'prefill') {
+		return;
+	}
+
+	composerAction.value = {
+		token,
+		type: 'prefill',
+		conversationId: Number(context?.conversationId || activeConversationId.value || 0),
+		text,
+	};
+};
+
+watch(() => props.composerContext?.token, () => {
+	applyComposerContext(props.composerContext);
+}, { immediate: true });
 
 const availableForwardConversations = computed(() => {
 	const sourceConversationId = Number(forwardingPayload.value?.conversationId || 0);
