@@ -172,7 +172,7 @@ const startChat = (seller) => {
             </div>
 
             <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <article v-for="seller in items" :key="seller.id" class="glass-panel rounded-2xl p-5">
+                <article v-for="seller in items" :key="seller.id" class="glass-panel rounded-2xl p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
                     <div class="flex items-center gap-3">
                         <img :src="seller.avatar" :alt="seller.name" class="h-14 w-14 rounded-full object-cover ring-2 ring-emerald-300/50" loading="lazy" decoding="async">
                         <div class="min-w-0">

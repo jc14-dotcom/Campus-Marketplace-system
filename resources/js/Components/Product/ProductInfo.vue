@@ -1,14 +1,17 @@
 ﻿<template>
-    <section class="glass-panel relative rounded-2xl p-5 md:p-8">
-        <div v-if="$slots.actions" class="absolute right-4 top-4 z-10">
-            <slot name="actions" />
-        </div>
-
+    <section class="glass-panel rounded-2xl p-5 md:p-8">
         <div class="grid gap-6 md:grid-cols-[1.2fr_1fr] md:items-start">
             <div>
-                <button type="button" class="block w-full" @click="openPreview">
-                    <img class="rounded-2xl w-full h-72 md:h-[28rem] object-cover" :src="selectedImage" :alt="product.name">
-                </button>
+                <div class="flex items-start gap-3">
+                    <div v-if="$slots.leadingAction" class="shrink-0 pt-1">
+                        <slot name="leadingAction" />
+                    </div>
+
+                    <button type="button" class="block min-w-0 flex-1" @click="openPreview">
+                        <img class="rounded-2xl w-full h-72 md:h-[28rem] object-cover" :src="selectedImage" :alt="product.name">
+                    </button>
+                </div>
+
                 <div v-if="galleryImages.length > 1" class="mt-3 grid grid-cols-4 gap-2">
                     <button
                         v-for="(image, index) in galleryImages"
@@ -23,9 +26,16 @@
                 </div>
             </div>
             <div>
-                <span class="inline-flex rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
-                    Featured Product
-                </span>
+                <div class="flex items-start justify-between gap-3">
+                    <span class="inline-flex rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                        Featured Product
+                    </span>
+
+                    <div v-if="$slots.actions" class="shrink-0">
+                        <slot name="actions" />
+                    </div>
+                </div>
+
                 <h1 class="mt-4 text-2xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{{ product.name }}</h1>
                 <p class="mt-3 text-slate-600 dark:text-slate-300 leading-relaxed">{{ product.description }}</p>
                 <div class="mt-6 text-3xl font-bold text-slate-900 dark:text-slate-100">{{ formattedPrice }}</div>

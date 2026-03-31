@@ -153,6 +153,75 @@ const formatPrice = (price, currency = 'PHP') => {
         maximumFractionDigits: 0,
     }).format(Number(price || 0));
 };
+
+const sanitizeValue = (value) => String(value || '').trim();
+
+const normalizeMetaText = (value) => {
+    const text = sanitizeValue(value);
+    const normalized = text.toLowerCase();
+
+    if (!text || ['others', 'other', 'general', 'all', 'n/a'].includes(normalized)) {
+        return '';
+    }
+
+    return text;
+};
+
+const descriptionPreviewFor = (product) => {
+    const text = sanitizeValue(product?.description);
+    if (text !== '') {
+        return text;
+    }
+
+    return 'Pre-loved item posted by this seller.';
+};
+
+const postedTextFor = (product) => {
+    const raw = sanitizeValue(product?.createdAt);
+    if (!raw) {
+        return 'Recently posted';
+    }
+
+    const postedAt = new Date(raw);
+    if (Number.isNaN(postedAt.getTime())) {
+        return 'Recently posted';
+    }
+
+    const diffMs = Date.now() - postedAt.getTime();
+    const diffMinutes = Math.max(1, Math.floor(diffMs / 60000));
+
+    if (diffMinutes < 60) {
+        return `Posted ${diffMinutes} min ago`;
+    }
+
+    const diffHours = Math.floor(diffMinutes / 60);
+    if (diffHours < 24) {
+        return `Posted ${diffHours} hr${diffHours > 1 ? 's' : ''} ago`;
+    }
+
+    const diffDays = Math.floor(diffHours / 24);
+    return `Posted ${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+};
+
+const buildProductUrl = (productId) => {
+    const queryParams = new URLSearchParams({
+        from: 'seller',
+        seller: String(seller.value.id),
+    });
+
+    const currentQuery = String(query.value || '').trim();
+    const currentStatus = String(selectedStatus.value || '').trim();
+
+    if (currentQuery !== '') {
+        queryParams.set('seller_q', currentQuery);
+    }
+
+    if (currentStatus !== '') {
+        queryParams.set('seller_status', currentStatus);
+    }
+
+    return `${route('product.show', productId)}?${queryParams.toString()}`;
+};
 </script>
 
 <template>
@@ -166,7 +235,18 @@ const formatPrice = (price, currency = 'PHP') => {
         <section class="mx-auto max-w-7xl space-y-6 p-4 md:p-6 animate-rise">
             <div class="glass-panel rounded-2xl p-5 md:p-6">
                 <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                    <div class="flex items-center gap-4">
+                    <div class="flex items-start gap-4 md:items-center">
+                        <Link
+                            :href="route('sellers.index')"
+                            aria-label="Back to sellers"
+                            title="Back to sellers"
+                            class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white/90 text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-white hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                        >
+                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                <path d="M12.5 4.16666L6.66667 10L12.5 15.8333" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </Link>
+
                         <img :src="seller.avatar" :alt="seller.name" class="h-20 w-20 rounded-full object-cover ring-2 ring-emerald-300/50" loading="lazy" decoding="async">
                         <div>
                             <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Seller</p>
@@ -196,9 +276,6 @@ const formatPrice = (price, currency = 'PHP') => {
                         >
                             Message Seller
                         </button>
-                        <Link :href="route('sellers.index')" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:w-auto">
-                            Back to sellers
-                        </Link>
                     </div>
                 </div>
 
@@ -231,30 +308,51 @@ const formatPrice = (price, currency = 'PHP') => {
             </div>
 
             <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <article v-for="product in listingItems" :key="product.id" class="glass-panel overflow-hidden rounded-2xl">
-                    <img :src="product.image" :alt="product.name" class="h-52 w-full object-cover" loading="lazy" decoding="async">
-                    <div class="space-y-3 p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <h3 class="line-clamp-2 text-lg font-semibold text-slate-900 dark:text-slate-100">{{ product.name }}</h3>
-                            <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ product.status }}</span>
-                        </div>
-
-                        <div class="flex items-center justify-between">
-                            <p class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ formatPrice(product.price, product.currency) }}</p>
-                            <p class="text-xs text-slate-500 dark:text-slate-400">{{ product.category }}</p>
-                        </div>
-
-                        <div class="grid grid-cols-2 gap-2 pt-1">
-                            <Link :href="product.url" class="rounded-lg border border-slate-200 px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">View</Link>
-                            <button
-                                type="button"
-                                class="rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-medium text-white hover:bg-emerald-700"
-                                :disabled="!seller.canMessage"
-                                @click="startChat(product.id)"
+                <article
+                    v-for="product in listingItems"
+                    :key="product.id"
+                    class="group animate-rise overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                >
+                    <Link :href="buildProductUrl(product.id)" class="block">
+                        <div class="overflow-hidden">
+                            <img
+                                :src="product.image"
+                                :alt="product.name"
+                                class="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                loading="lazy"
+                                decoding="async"
                             >
-                                Chat
-                            </button>
                         </div>
+
+                        <div class="space-y-3 p-4">
+                            <div class="flex min-h-[1.75rem] flex-wrap items-center gap-2">
+                                <span v-if="normalizeMetaText(product.condition)" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ normalizeMetaText(product.condition) }}</span>
+                                <span v-if="normalizeMetaText(product.status)" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ normalizeMetaText(product.status) }}</span>
+                            </div>
+
+                            <h3 class="line-clamp-2 min-h-[2.9rem] text-lg font-semibold leading-snug text-slate-900 dark:text-slate-100">{{ product.name }}</h3>
+
+                            <p class="min-h-[2.5rem] text-sm leading-relaxed text-slate-600 dark:text-slate-300 line-clamp-2">
+                                {{ descriptionPreviewFor(product) }}
+                            </p>
+
+                            <div class="flex items-end justify-between gap-3 pt-1">
+                                <p class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ formatPrice(product.price, product.currency) }}</p>
+                                <span class="inline-flex items-center rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ postedTextFor(product) }}</span>
+                            </div>
+                        </div>
+                    </Link>
+
+                    <div class="grid grid-cols-2 gap-2 px-4 pb-4">
+                        <Link :href="buildProductUrl(product.id)" class="rounded-lg border border-slate-200 px-3 py-2 text-center text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">View</Link>
+                        <button
+                            type="button"
+                            class="rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-medium text-white transition hover:bg-emerald-700"
+                            :disabled="!seller.canMessage"
+                            @click="startChat(product.id)"
+                        >
+                            Chat
+                        </button>
                     </div>
                 </article>
             </div>

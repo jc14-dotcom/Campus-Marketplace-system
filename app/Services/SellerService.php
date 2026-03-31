@@ -121,7 +121,7 @@ class SellerService
         $isFollowing = $viewer->isFollowingUser($sellerId);
 
         $products = Product::query()
-            ->select(['id', 'user_id', 'category_id', 'title', 'price', 'currency', 'status', 'created_at'])
+            ->select(['id', 'user_id', 'category_id', 'title', 'description', 'price', 'currency', 'condition', 'status', 'created_at'])
             ->where('user_id', $sellerId)
             ->with([
                 'category:id,name',
@@ -141,10 +141,13 @@ class SellerService
                 return [
                     'id' => $product->id,
                     'name' => $product->title,
+                    'description' => (string) ($product->description ?? ''),
                     'price' => (float) $product->price,
                     'currency' => $product->currency,
                     'category' => $product->category?->name ?? 'General',
+                    'condition' => (string) ($product->condition ?? ''),
                     'status' => $product->status,
+                    'createdAt' => optional($product->created_at)->toIso8601String(),
                     'image' => $image ? Storage::url($image->image_path) : '/images/product-placeholder.svg',
                     'isSaved' => (bool) ($product->is_saved ?? false),
                     'url' => route('product.show', $product),

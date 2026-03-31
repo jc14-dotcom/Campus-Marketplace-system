@@ -1,10 +1,10 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import ProductInfo from '@/Components/Product/ProductInfo.vue';
 import SellerCard from '@/Components/Product/SellerCard.vue';
 import ChatSellerButton from '@/Components/Product/ChatSellerButton.vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { normalizeProduct, normalizeSeller } from '@/types/contracts';
 
 const props = defineProps({
@@ -24,10 +24,48 @@ const props = defineProps({
 
 const product = ref(normalizeProduct(props.product));
 const seller = ref(normalizeSeller(props.seller));
+const page = usePage();
 const isSavePending = ref(false);
 const isFollowPending = ref(false);
 const queuedSaveTarget = ref(null);
 const committedSaveState = ref(Boolean(product.value.isSaved));
+
+const backLink = computed(() => {
+	const currentUrl = String(page.url || '');
+	const queryString = currentUrl.includes('?') ? currentUrl.split('?')[1] : '';
+	const params = new URLSearchParams(queryString);
+
+	if (params.get('from') === 'seller') {
+		const sellerId = Number(params.get('seller') || 0);
+
+		if (sellerId > 0) {
+			const sellerQuery = new URLSearchParams();
+			const sellerSearch = String(params.get('seller_q') || '').trim();
+			const sellerStatus = String(params.get('seller_status') || '').trim();
+
+			if (sellerSearch !== '') {
+				sellerQuery.set('q', sellerSearch);
+			}
+
+			if (sellerStatus !== '') {
+				sellerQuery.set('status', sellerStatus);
+			}
+
+			const base = route('sellers.show', sellerId);
+			const query = sellerQuery.toString();
+
+			return {
+				href: query ? `${base}?${query}` : base,
+				label: 'Back to seller',
+			};
+		}
+	}
+
+	return {
+		href: route('marketplace.index'),
+		label: 'Back',
+	};
+});
 
 watch(() => props.product, (nextProduct) => {
 	product.value = normalizeProduct(nextProduct);
@@ -157,22 +195,33 @@ const toggleSaved = () => {
 			<div class="grid gap-4 lg:grid-cols-[1fr_320px]">
 				<ProductInfo :product="product">
 					<template #actions>
-						<div class="inline-flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/70 bg-white/85 p-1.5 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/85">
-							<Link :href="route('marketplace.index')" class="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-100">Back</Link>
+						<div class="flex flex-wrap items-center justify-end gap-2">
+							<Link
+								:href="backLink.href"
+								:aria-label="backLink.label"
+								:title="backLink.label"
+								class="inline-flex h-11 items-center gap-2 rounded-xl border border-slate-200/70 bg-white/90 px-3.5 text-sm font-medium text-slate-700 shadow-md backdrop-blur transition hover:-translate-y-0.5 hover:bg-white hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/90 dark:text-slate-200 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+							>
+								<svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+									<path d="M12.5 4.16666L6.66667 10L12.5 15.8333" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+								</svg>
+								<span>Back</span>
+							</Link>
+
 							<button
 								v-if="!props.canEdit"
 								type="button"
-								class="rounded-xl px-3 py-2 text-sm font-medium transition"
+								class="inline-flex h-11 items-center rounded-xl border border-emerald-200/70 bg-white/90 px-3.5 text-sm font-medium shadow-md backdrop-blur transition"
 								:class="product.isSaved
-									? 'bg-emerald-600 text-white hover:bg-emerald-700'
-									: 'text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-900/20'"
+									? 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
+									: 'text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-700 dark:bg-slate-900/90 dark:text-emerald-300 dark:hover:bg-emerald-900/20'"
 								@click="toggleSaved"
 							>
 								{{ product.isSaved ? 'Saved' : 'Save' }}
 							</button>
 							<template v-if="props.canEdit">
-								<Link :href="route('products.edit', product.id)" class="rounded-xl px-3 py-2 text-sm font-medium text-emerald-700 transition hover:bg-emerald-50 hover:text-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-900/20">Edit</Link>
-								<button type="button" class="rounded-xl bg-rose-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-rose-700" @click="onDelete">Delete</button>
+								<Link :href="route('products.edit', product.id)" class="inline-flex h-11 items-center rounded-xl border border-emerald-200/70 bg-white/90 px-3.5 text-sm font-medium text-emerald-700 shadow-md backdrop-blur transition hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-700 dark:bg-slate-900/90 dark:text-emerald-300 dark:hover:bg-emerald-900/20">Edit</Link>
+								<button type="button" class="inline-flex h-11 items-center rounded-xl bg-rose-600 px-3.5 text-sm font-medium text-white shadow-md transition hover:bg-rose-700" @click="onDelete">Delete</button>
 							</template>
 						</div>
 					</template>

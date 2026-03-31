@@ -23,38 +23,25 @@
             </Link>
         </div>
 
-        <div>
-            <div class="flex items-center justify-between mb-3">
-                <div class="flex items-center gap-2">
-                    <span class="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300">{{ product.category || 'General' }}</span>
-                    <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ String(product.currency || currency || 'PHP').toUpperCase() }}</span>
-                </div>
-
-                <div class="flex items-center space-x-1 rtl:space-x-reverse">
-                    <svg
-                        v-for="star in 5"
-                        :key="star"
-                        class="w-4 h-4"
-                        :class="star <= roundedRating ? 'text-fg-yellow' : 'text-neutral-tertiary'"
-                        xmlns="http://www.w3.org/2000/svg"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                    >
-                        <path d="M13.849 4.22c-.684-1.626-3.014-1.626-3.698 0L8.397 8.387l-4.552.361c-1.775.14-2.495 2.331-1.142 3.477l3.468 2.937-1.06 4.392c-.413 1.713 1.472 3.067 2.992 2.149L12 19.35l3.897 2.354c1.52.918 3.405-.436 2.992-2.15l-1.06-4.39 3.468-2.938c1.353-1.146.633-3.336-1.142-3.477l-4.552-.36-1.754-4.17Z" />
-                    </svg>
-                </div>
+        <div class="space-y-2">
+            <div class="flex min-h-[1.75rem] flex-wrap items-center gap-2">
+                <span v-if="displayCondition" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ displayCondition }}</span>
+                <span v-if="displayStatus" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ displayStatus }}</span>
             </div>
 
             <Link :href="product.url || '#'">
-                <h3 class="text-lg text-slate-900 dark:text-slate-100 font-semibold tracking-tight line-clamp-2 min-h-[3.5rem]">{{ product.name }}</h3>
+                <h3 class="text-lg text-slate-900 dark:text-slate-100 font-semibold leading-snug tracking-tight line-clamp-2 min-h-[2.9rem]">{{ product.name }}</h3>
             </Link>
 
-            <div class="flex items-center justify-between mt-6 gap-3">
+            <p class="min-h-[2.5rem] text-sm leading-relaxed text-slate-600 dark:text-slate-300 line-clamp-2">
+                {{ descriptionPreview }}
+            </p>
+
+            <div class="flex items-end justify-between gap-3 pt-1">
                 <div>
                     <p class="text-2xl font-extrabold text-slate-900 dark:text-slate-100">{{ formattedPrice }}</p>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">{{ product.rating.toFixed(1) }} rating</p>
                 </div>
-                <span class="inline-flex items-center rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Tap heart to save</span>
+                <span class="inline-flex items-center rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">{{ postedText }}</span>
             </div>
         </div>
     </article>
@@ -81,7 +68,58 @@ const props = defineProps({
 
 defineEmits(['toggle-save']);
 
-const roundedRating = computed(() => Math.round(Number(props.product.rating || 0)));
+const sanitizeValue = (value) => String(value || '').trim();
+
+const normalizeMetaText = (value) => {
+    const text = sanitizeValue(value);
+    const normalized = text.toLowerCase();
+
+    if (!text || ['others', 'other', 'general', 'all', 'n/a'].includes(normalized)) {
+        return '';
+    }
+
+    return text;
+};
+
+const displayCondition = computed(() => normalizeMetaText(props.product.condition));
+const displayStatus = computed(() => normalizeMetaText(props.product.status));
+
+const descriptionPreview = computed(() => {
+    const text = sanitizeValue(props.product.description);
+    if (text !== '') {
+        return text;
+    }
+
+    return 'Pre-loved item posted by a campus seller.';
+});
+
+const postedText = computed(() => {
+    const raw = sanitizeValue(props.product.createdAt);
+    if (!raw) {
+        return 'Recently posted';
+    }
+
+    const postedAt = new Date(raw);
+    if (Number.isNaN(postedAt.getTime())) {
+        return 'Recently posted';
+    }
+
+    const diffMs = Date.now() - postedAt.getTime();
+    const diffMinutes = Math.max(1, Math.floor(diffMs / 60000));
+
+    if (diffMinutes < 60) {
+        return `Posted ${diffMinutes} min ago`;
+    }
+
+    const diffHours = Math.floor(diffMinutes / 60);
+    if (diffHours < 24) {
+        return `Posted ${diffHours} hr${diffHours > 1 ? 's' : ''} ago`;
+    }
+
+    const diffDays = Math.floor(diffHours / 24);
+    return `Posted ${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+});
+
 const formattedPrice = computed(() => {
     const value = Number(props.product.price || 0);
     const currency = String(props.product.currency || props.currency || 'PHP').toUpperCase();

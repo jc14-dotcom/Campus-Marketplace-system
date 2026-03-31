@@ -1,15 +1,17 @@
 export const normalizeProduct = (product = {}) => ({
     id: Number(product.id || 0),
     name: String(product.name || ''),
+    description: String(product.description || ''),
     price: Number(product.price || 0),
     currency: String(product.currency || 'PHP'),
-    rating: Number(product.rating || 0),
     category: String(product.category || 'All'),
+    condition: String(product.condition || ''),
+    status: String(product.status || ''),
+    createdAt: String(product.createdAt || ''),
     image: String(product.image || ''),
     images: Array.isArray(product.images) ? product.images.map((item) => String(item || '')) : [],
     isSaved: Boolean(product.isSaved || false),
     url: String(product.url || '#'),
-    description: String(product.description || ''),
 });
 
 export const normalizeSeller = (seller = {}) => ({
