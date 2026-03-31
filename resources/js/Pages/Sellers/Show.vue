@@ -28,23 +28,49 @@ const query = ref(props.filters.q || '');
 const selectedStatus = ref(props.filters.status || 'available');
 const debounceHandle = ref(null);
 const isFollowPending = ref(false);
+const lastAppliedFilters = ref({
+    q: String(props.filters.q || '').trim(),
+    status: String(props.filters.status || 'available'),
+});
 
 watch(() => props.seller, (nextSeller) => {
     seller.value = normalizeSeller(nextSeller);
-}, { deep: true });
+});
 
 watch(() => props.filters, (nextFilters) => {
-    query.value = nextFilters?.q || '';
-    selectedStatus.value = nextFilters?.status || 'available';
-}, { deep: true });
+    const nextQuery = String(nextFilters?.q || '').trim();
+    const nextStatus = String(nextFilters?.status || 'available');
+
+    query.value = nextQuery;
+    selectedStatus.value = nextStatus;
+    lastAppliedFilters.value = {
+        q: nextQuery,
+        status: nextStatus,
+    };
+});
 
 const listingItems = computed(() => props.products.data || []);
 const paginationLinks = computed(() => props.products.links || []);
 
 const applyFilters = () => {
+    const normalizedQuery = String(query.value || '').trim();
+    const normalizedStatus = String(selectedStatus.value || 'available');
+
+    if (
+        normalizedQuery === lastAppliedFilters.value.q
+        && normalizedStatus === lastAppliedFilters.value.status
+    ) {
+        return;
+    }
+
+    lastAppliedFilters.value = {
+        q: normalizedQuery,
+        status: normalizedStatus,
+    };
+
     router.get(route('sellers.show', seller.value.id), {
-        q: query.value || undefined,
-        status: selectedStatus.value !== 'all' ? selectedStatus.value : undefined,
+        q: normalizedQuery || undefined,
+        status: normalizedStatus,
     }, {
         preserveState: true,
         preserveScroll: true,
@@ -61,6 +87,11 @@ const applyFiltersDebounced = () => {
 watch([query, selectedStatus], () => {
     applyFiltersDebounced();
 });
+
+const submitFilters = () => {
+    clearTimeout(debounceHandle.value);
+    applyFilters();
+};
 
 onBeforeUnmount(() => {
     clearTimeout(debounceHandle.value);
@@ -136,7 +167,7 @@ const formatPrice = (price, currency = 'PHP') => {
             <div class="glass-panel rounded-2xl p-5 md:p-6">
                 <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <div class="flex items-center gap-4">
-                        <img :src="seller.avatar" :alt="seller.name" class="h-20 w-20 rounded-full object-cover ring-2 ring-emerald-300/50">
+                        <img :src="seller.avatar" :alt="seller.name" class="h-20 w-20 rounded-full object-cover ring-2 ring-emerald-300/50" loading="lazy" decoding="async">
                         <div>
                             <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Seller</p>
                             <h1 class="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ seller.name }}</h1>
@@ -144,10 +175,10 @@ const formatPrice = (price, currency = 'PHP') => {
                         </div>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex w-full flex-wrap items-center gap-2 md:w-auto">
                         <button
                             type="button"
-                            class="rounded-xl px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60"
+                            class="w-full rounded-xl px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                             :class="seller.isFollowing
                                 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                                 : 'bg-emerald-600 text-white hover:bg-emerald-700'"
@@ -159,13 +190,13 @@ const formatPrice = (price, currency = 'PHP') => {
                         </button>
                         <button
                             type="button"
-                            class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                            class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:w-auto"
                             :disabled="!seller.canMessage"
                             @click="startChat()"
                         >
                             Message Seller
                         </button>
-                        <Link :href="route('sellers.index')" class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                        <Link :href="route('sellers.index')" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 sm:w-auto">
                             Back to sellers
                         </Link>
                     </div>
@@ -183,6 +214,7 @@ const formatPrice = (price, currency = 'PHP') => {
                         type="search"
                         placeholder="Search seller listings"
                         class="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        @keydown.enter.prevent="submitFilters"
                     >
                     <select
                         v-model="selectedStatus"
@@ -200,7 +232,7 @@ const formatPrice = (price, currency = 'PHP') => {
 
             <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <article v-for="product in listingItems" :key="product.id" class="glass-panel overflow-hidden rounded-2xl">
-                    <img :src="product.image" :alt="product.name" class="h-52 w-full object-cover">
+                    <img :src="product.image" :alt="product.name" class="h-52 w-full object-cover" loading="lazy" decoding="async">
                     <div class="space-y-3 p-4">
                         <div class="flex items-start justify-between gap-3">
                             <h3 class="line-clamp-2 text-lg font-semibold text-slate-900 dark:text-slate-100">{{ product.name }}</h3>
@@ -227,7 +259,8 @@ const formatPrice = (price, currency = 'PHP') => {
                 </article>
             </div>
 
-            <div v-if="paginationLinks.length > 3" class="flex flex-wrap items-center gap-2">
+            <div v-if="paginationLinks.length > 3" class="overflow-x-auto pb-1">
+                <div class="flex min-w-max items-center gap-2">
                 <template v-for="(link, index) in paginationLinks" :key="`${link.url}-${index}`">
                     <span
                         v-if="!link.url"
@@ -247,6 +280,7 @@ const formatPrice = (price, currency = 'PHP') => {
                         v-html="link.label"
                     />
                 </template>
+                </div>
             </div>
         </section>
     </AuthenticatedLayout>

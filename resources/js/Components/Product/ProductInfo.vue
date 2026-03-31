@@ -32,30 +32,47 @@
             </div>
         </div>
 
-        <div v-if="isPreviewOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 p-4" @click.self="closePreview">
-            <button type="button" class="absolute right-4 top-4 rounded-lg bg-slate-800/80 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700" @click="closePreview">Close</button>
+    </section>
+
+    <Teleport to="body">
+        <div
+            v-if="isPreviewOpen"
+            class="fixed inset-0 z-[240] flex items-center justify-center bg-slate-950/92 p-4"
+            @click.self="closePreview"
+        >
+            <button
+                type="button"
+                class="absolute right-4 top-4 rounded-lg bg-slate-800/80 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700"
+                @click="closePreview"
+            >
+                Close
+            </button>
 
             <button
                 v-if="galleryImages.length > 1"
                 type="button"
-                class="absolute left-4 rounded-full bg-slate-800/80 p-3 text-white hover:bg-slate-700"
+                class="absolute left-4 top-1/2 -translate-y-1/2 rounded-full bg-slate-800/80 p-3 text-white hover:bg-slate-700"
                 @click="showPreviousImage"
             >
                 Prev
             </button>
 
-            <img :src="galleryImages[previewIndex]" :alt="`${product.name} preview`" class="max-h-[85vh] w-auto max-w-[92vw] rounded-xl object-contain">
+            <img
+                :src="galleryImages[previewIndex]"
+                :alt="`${product.name} preview`"
+                class="max-h-[85vh] w-auto max-w-[92vw] rounded-xl object-contain"
+            >
 
             <button
                 v-if="galleryImages.length > 1"
                 type="button"
-                class="absolute right-4 rounded-full bg-slate-800/80 p-3 text-white hover:bg-slate-700"
+                class="absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-slate-800/80 p-3 text-white hover:bg-slate-700"
                 @click="showNextImage"
             >
                 Next
             </button>
         </div>
-    </section>
+    </Teleport>
 </template>
 
 <script setup>
@@ -97,9 +114,17 @@ const selectedImage = ref(galleryImages.value[0]);
 const isPreviewOpen = ref(false);
 const previewIndex = ref(0);
 
+const syncBodyScrollLock = (isLocked) => {
+    document.body.style.overflow = isLocked ? 'hidden' : '';
+};
+
 watch(galleryImages, (nextImages) => {
     selectedImage.value = nextImages[0];
     previewIndex.value = 0;
+});
+
+watch(isPreviewOpen, (isOpen) => {
+    syncBodyScrollLock(isOpen);
 });
 
 const openPreview = () => {
@@ -147,6 +172,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    syncBodyScrollLock(false);
     window.removeEventListener('keydown', handleKeyDown);
 });
 </script>

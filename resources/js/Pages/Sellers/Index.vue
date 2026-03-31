@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { normalizeSeller } from '@/types/contracts';
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
     sellers: {
@@ -19,20 +19,31 @@ const query = ref(props.filters.q || '');
 const debounceHandle = ref(null);
 const items = ref((props.sellers.data || []).map((item) => normalizeSeller(item)));
 const followPendingById = ref({});
+const lastAppliedQuery = ref(String(props.filters.q || '').trim());
 
 watch(() => props.sellers.data, (nextItems) => {
     items.value = (nextItems || []).map((item) => normalizeSeller(item));
-}, { deep: true });
+});
 
 watch(() => props.filters.q, (nextValue) => {
-    query.value = String(nextValue || '');
+    const incomingQuery = String(nextValue || '').trim();
+    query.value = incomingQuery;
+    lastAppliedQuery.value = incomingQuery;
 });
+
+const normalizedQuery = computed(() => String(query.value || '').trim());
 
 const paginationLinks = () => props.sellers.links || [];
 
 const applySearch = () => {
+    if (normalizedQuery.value === lastAppliedQuery.value) {
+        return;
+    }
+
+    lastAppliedQuery.value = normalizedQuery.value;
+
     router.get(route('sellers.index'), {
-        q: query.value || undefined,
+        q: normalizedQuery.value || undefined,
     }, {
         preserveState: true,
         preserveScroll: true,
@@ -50,15 +61,28 @@ watch(query, () => {
     applySearchDebounced();
 });
 
+const submitSearch = () => {
+    clearTimeout(debounceHandle.value);
+    applySearch();
+};
+
 onBeforeUnmount(() => {
     clearTimeout(debounceHandle.value);
 });
 
 const setFollowPending = (sellerId, value) => {
-    followPendingById.value = {
-        ...followPendingById.value,
-        [String(sellerId)]: Boolean(value),
-    };
+    const key = String(sellerId);
+    if (value) {
+        followPendingById.value = {
+            ...followPendingById.value,
+            [key]: true,
+        };
+        return;
+    }
+
+    const next = { ...followPendingById.value };
+    delete next[key];
+    followPendingById.value = next;
 };
 
 const isFollowPending = (sellerId) => {
@@ -136,6 +160,7 @@ const startChat = (seller) => {
                             type="search"
                             placeholder="Search seller by name"
                             class="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            @keydown.enter.prevent="submitSearch"
                         >
                     </div>
                 </div>
@@ -149,7 +174,7 @@ const startChat = (seller) => {
             <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <article v-for="seller in items" :key="seller.id" class="glass-panel rounded-2xl p-5">
                     <div class="flex items-center gap-3">
-                        <img :src="seller.avatar" :alt="seller.name" class="h-14 w-14 rounded-full object-cover ring-2 ring-emerald-300/50">
+                        <img :src="seller.avatar" :alt="seller.name" class="h-14 w-14 rounded-full object-cover ring-2 ring-emerald-300/50" loading="lazy" decoding="async">
                         <div class="min-w-0">
                             <h3 class="truncate text-lg font-semibold text-slate-900 dark:text-slate-100">{{ seller.name }}</h3>
                             <p class="text-xs text-slate-500 dark:text-slate-400">{{ seller.role }}</p>
@@ -171,7 +196,7 @@ const startChat = (seller) => {
                         Some actions are disabled because one of you has blocked the other.
                     </p>
 
-                    <div class="mt-4 grid grid-cols-3 gap-2">
+                    <div class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
                         <button
                             type="button"
                             class="rounded-lg px-3 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-60"

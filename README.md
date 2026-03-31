@@ -7,6 +7,37 @@
 <a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
 </p>
 
+## Campus Marketplace Local Setup Sanity Check
+
+Use this quick checklist before running the app locally.
+
+1. Ensure no stale PowerShell DB overrides are active.
+
+	Remove-Item Env:DB_CONNECTION,Env:DB_HOST,Env:DB_PORT,Env:DB_DATABASE,Env:DB_USERNAME,Env:DB_PASSWORD -ErrorAction SilentlyContinue
+
+2. Clear Laravel cached config and routes.
+
+	php artisan optimize:clear
+
+3. Run migrations in your active local database.
+
+	php artisan migrate
+
+4. Verify follow table exists (required by Sellers page).
+
+	mysql -u root -D marketplace -e "SHOW TABLES LIKE 'user_follows';"
+
+5. Start backend and frontend.
+
+	php artisan serve
+	npm run dev
+
+If the Sellers page errors with "user_follows doesn't exist", run:
+
+php artisan migrate --path=database/migrations/2026_03_31_090000_create_user_follows_table.php
+
+Tip: Migration status can look correct in one DB while your app uses another DB. Always check the active DB first.
+
 ## About Laravel
 
 Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
