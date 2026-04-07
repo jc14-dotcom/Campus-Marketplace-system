@@ -1,5 +1,4 @@
 <script setup>
-import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
@@ -25,6 +24,7 @@ const form = useForm({
 
 const isDark = ref(true);
 const showPassword = ref(false);
+const brandThemeName = ref('Logo Theme');
 
 const applyTheme = (dark) => {
     isDark.value = dark;
@@ -41,6 +41,9 @@ const toggleDarkMode = () => {
 onMounted(() => {
     const savedTheme = localStorage.getItem('theme');
     applyTheme(savedTheme ? savedTheme === 'dark' : true);
+
+    const savedBrandTheme = localStorage.getItem('brand-theme');
+    brandThemeName.value = savedBrandTheme === 'green' ? 'Classic Green' : 'Logo Theme';
 });
 
 const submit = () => {
@@ -55,7 +58,7 @@ const submit = () => {
 
     <section class="relative min-h-screen overflow-hidden p-4 sm:p-6 lg:p-10">
         <div class="pointer-events-none absolute -left-20 top-10 h-56 w-56 rounded-full bg-emerald-300/30 blur-3xl dark:bg-emerald-500/20" />
-        <div class="pointer-events-none absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-sky-300/30 blur-3xl dark:bg-sky-500/20" />
+        <div class="pointer-events-none absolute -right-20 bottom-0 h-72 w-72 rounded-full bg-amber-300/30 blur-3xl dark:bg-amber-500/20" />
 
         <div class="relative mx-auto grid min-h-[calc(100vh-2rem)] max-w-6xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
             <div class="hidden lg:block">
@@ -82,8 +85,12 @@ const submit = () => {
 
             <div class="glass-panel rounded-3xl p-6 sm:p-8 lg:p-10">
                 <div class="mb-6 flex items-center gap-3">
-                    <Link href="/" class="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-100">
-                        <ApplicationLogo class="h-6 w-6 fill-current" />
+                    <Link href="/" class="inline-flex items-center justify-center">
+                        <img
+                            src="/images/campus-cart-logo.svg"
+                            alt="Campus Cart logo"
+                            class="h-12 w-12 object-contain"
+                        >
                     </Link>
                     <div>
                         <p class="text-sm font-medium text-slate-500 dark:text-slate-400">Sign in to</p>
@@ -165,6 +172,7 @@ const submit = () => {
                         <div>
                             <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Theme</p>
                             <p class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ isDark ? 'Dark mode' : 'Light mode' }}</p>
+                            <p class="text-xs text-emerald-700 dark:text-emerald-300">Brand: {{ brandThemeName }} (Classic Green available)</p>
                         </div>
 
                         <button

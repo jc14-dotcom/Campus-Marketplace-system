@@ -1,5 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import UiModal from '@/Components/UI/Modal.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
@@ -24,6 +26,9 @@ const paginationLinks = computed(() => props.products.links || []);
 const query = ref(props.filters.q || '');
 const selectedStatus = ref(props.filters.status || 'all');
 const debounceHandle = ref(null);
+const soldPendingById = ref({});
+const productToDelete = ref(null);
+const isDeletePending = ref(false);
 
 const applyFilters = () => {
     router.get(route('products.mine'), {
@@ -63,30 +68,111 @@ const formatPrice = (price, currency = 'PHP') => {
     }).format(Number(price || 0));
 };
 
-const deleteProduct = (product) => {
-    if (!window.confirm(`Delete ${product.name}? This action cannot be undone.`)) {
+const openProduct = (product) => {
+    if (!product?.url) {
         return;
     }
+
+    router.visit(product.url, {
+        preserveScroll: true,
+    });
+};
+
+const openProductFromKeyboard = (event, product) => {
+    if (event.target !== event.currentTarget) {
+        return;
+    }
+
+    openProduct(product);
+};
+
+const setSoldPending = (productId, value) => {
+    const key = String(productId || '');
+    if (!key) {
+        return;
+    }
+
+    if (value) {
+        soldPendingById.value = {
+            ...soldPendingById.value,
+            [key]: true,
+        };
+        return;
+    }
+
+    const next = { ...soldPendingById.value };
+    delete next[key];
+    soldPendingById.value = next;
+};
+
+const isMarkSoldPending = (productId) => {
+    return Boolean(soldPendingById.value[String(productId)]);
+};
+
+const markAsSold = (product) => {
+    if (!product || product.status === 'sold' || isMarkSoldPending(product.id)) {
+        return;
+    }
+
+    setSoldPending(product.id, true);
+
+    router.patch(route('products.mark-sold', product.id), {}, {
+        preserveState: true,
+        preserveScroll: true,
+        only: ['products', 'filters'],
+        onFinish: () => {
+            setSoldPending(product.id, false);
+        },
+    });
+};
+
+const openDeleteModal = (product) => {
+    productToDelete.value = product;
+};
+
+const closeDeleteModal = () => {
+    if (isDeletePending.value) {
+        return;
+    }
+
+    productToDelete.value = null;
+};
+
+const confirmDeleteProduct = () => {
+    const product = productToDelete.value;
+    if (!product || isDeletePending.value) {
+        return;
+    }
+
+    isDeletePending.value = true;
 
     router.delete(product.deleteUrl, {
         preserveState: true,
         preserveScroll: true,
         only: ['products', 'filters'],
+        onSuccess: () => {
+            productToDelete.value = null;
+        },
+        onFinish: () => {
+            isDeletePending.value = false;
+        },
     });
 };
+
+const deleteProductName = computed(() => String(productToDelete.value?.name || 'this listing'));
 </script>
 
 <template>
     <Head title="My Listings" />
 
-    <AuthenticatedLayout>
-        <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-slate-900 dark:text-slate-100">My Listings</h2>
-        </template>
+    <AuthenticatedLayout :show-page-header="false">
 
-        <section class="mx-auto max-w-7xl space-y-6 p-4 md:p-6 animate-rise">
-            <div class="glass-panel rounded-2xl p-5 md:p-6">
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <section class="mx-auto max-w-[92rem] space-y-6 p-4 md:p-6 animate-rise">
+            <div class="glass-panel relative overflow-hidden rounded-2xl p-5 md:p-6">
+                <div class="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-emerald-200/35 blur-2xl" />
+                <div class="absolute -left-8 -bottom-10 h-28 w-28 rounded-full bg-amber-200/30 blur-2xl" />
+
+                <div class="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Seller Hub</p>
                         <h1 class="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">Manage Your Listings</h1>
@@ -97,7 +183,7 @@ const deleteProduct = (product) => {
                     </Link>
                 </div>
 
-                <div class="mt-4 grid gap-3 md:grid-cols-[1fr_220px]">
+                <div class="relative z-10 mt-4 grid gap-3 md:grid-cols-[1fr_220px]">
                     <input
                         v-model="query"
                         type="search"
@@ -122,8 +208,17 @@ const deleteProduct = (product) => {
             </div>
 
             <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <article v-for="product in listingItems" :key="product.id" class="glass-panel overflow-hidden rounded-2xl">
-                    <img :src="product.image" :alt="product.name" class="h-52 w-full object-cover">
+                <article
+                    v-for="product in listingItems"
+                    :key="product.id"
+                    role="link"
+                    tabindex="0"
+                    class="group glass-panel brand-interactive-shadow cursor-pointer overflow-hidden rounded-2xl transition-all duration-300 hover:-translate-y-1"
+                    @click="openProduct(product)"
+                    @keydown.enter.prevent="openProductFromKeyboard($event, product)"
+                    @keydown.space.prevent="openProductFromKeyboard($event, product)"
+                >
+                    <img :src="product.image" :alt="product.name" class="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-105">
                     <div class="space-y-3 p-4">
                         <div class="flex items-start justify-between gap-3">
                             <h3 class="line-clamp-2 text-lg font-semibold text-slate-900 dark:text-slate-100">{{ product.name }}</h3>
@@ -136,9 +231,19 @@ const deleteProduct = (product) => {
                         </div>
 
                         <div class="grid grid-cols-3 gap-2 pt-1">
-                            <Link :href="product.url" class="rounded-lg border border-slate-200 px-3 py-2 text-center text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">View</Link>
-                            <Link :href="product.editUrl" class="rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-medium text-white hover:bg-emerald-700">Edit</Link>
-                            <button type="button" class="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700" @click="deleteProduct(product)">Delete</button>
+                            <button
+                                type="button"
+                                class="rounded-lg px-3 py-2 text-sm font-medium transition"
+                                :class="product.status === 'sold'
+                                    ? 'cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                                    : 'bg-amber-500 text-white hover:bg-amber-600'"
+                                :disabled="product.status === 'sold' || isMarkSoldPending(product.id)"
+                                @click.stop="markAsSold(product)"
+                            >
+                                {{ isMarkSoldPending(product.id) ? 'Updating...' : (product.status === 'sold' ? 'Sold' : 'Mark Sold') }}
+                            </button>
+                            <Link :href="product.editUrl" class="rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-medium text-white hover:bg-emerald-700" @click.stop>Edit</Link>
+                            <button type="button" class="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700" @click.stop="openDeleteModal(product)">Delete</button>
                         </div>
                     </div>
                 </article>
@@ -148,7 +253,7 @@ const deleteProduct = (product) => {
                 <template v-for="(link, index) in paginationLinks" :key="`${link.url}-${index}`">
                     <span
                         v-if="!link.url"
-                        class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500"
+                        class="page-indicator page-indicator-muted"
                         v-html="link.label"
                     />
                     <Link
@@ -157,14 +262,45 @@ const deleteProduct = (product) => {
                         preserve-state
                         preserve-scroll
                         :only="['products', 'filters']"
-                        class="rounded-lg border px-3 py-2 text-sm transition"
+                        class="page-indicator"
                         :class="link.active
-                            ? 'border-emerald-600 bg-emerald-600 text-white'
-                            : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'"
+                            ? 'page-indicator-active'
+                            : 'page-indicator-idle'"
                         v-html="link.label"
                     />
                 </template>
             </div>
+
+            <UiModal
+                :show="Boolean(productToDelete)"
+                title="Delete listing"
+                size="small"
+                :closeable="!isDeletePending"
+                :show-close-button="!isDeletePending"
+                @close="closeDeleteModal"
+            >
+                <template #icon>
+                    <div class="flex h-12 w-12 items-center justify-center rounded-full border-2 border-rose-500/70 bg-rose-500/10">
+                        <svg class="h-6 w-6 text-rose-400" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M9 3h6m-9 4h12m-1 0-.7 11.1A2 2 0 0 1 14.3 20H9.7a2 2 0 0 1-1.99-1.9L7 7m3 4v5m4-5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                </template>
+
+                <p>Delete <span class="font-semibold text-slate-100">{{ deleteProductName }}</span>? This action cannot be undone.</p>
+
+                <template #footer>
+                    <SecondaryButton :disabled="isDeletePending" @click="closeDeleteModal">Cancel</SecondaryButton>
+                    <button
+                        type="button"
+                        class="inline-flex items-center rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        :disabled="isDeletePending"
+                        @click="confirmDeleteProduct"
+                    >
+                        {{ isDeletePending ? 'Deleting...' : 'Delete listing' }}
+                    </button>
+                </template>
+            </UiModal>
         </section>
     </AuthenticatedLayout>
 </template>

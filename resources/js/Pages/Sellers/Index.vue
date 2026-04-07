@@ -141,14 +141,14 @@ const startChat = (seller) => {
 <template>
     <Head title="Sellers" />
 
-    <AuthenticatedLayout>
-        <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-slate-900 dark:text-slate-100">Sellers</h2>
-        </template>
+    <AuthenticatedLayout :show-page-header="false">
 
-        <section class="mx-auto max-w-7xl space-y-6 p-4 md:p-6 animate-rise">
-            <div class="glass-panel rounded-2xl p-5 md:p-6">
-                <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <section class="mx-auto max-w-[92rem] space-y-6 p-4 md:p-6 animate-rise">
+            <div class="glass-panel relative overflow-hidden rounded-2xl p-5 md:p-6">
+                <div class="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-emerald-200/35 blur-2xl" />
+                <div class="absolute -left-8 -bottom-10 h-28 w-28 rounded-full bg-amber-200/30 blur-2xl" />
+
+                <div class="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Seller Directory</p>
                         <h1 class="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100">Discover trusted sellers</h1>
@@ -172,7 +172,7 @@ const startChat = (seller) => {
             </div>
 
             <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <article v-for="seller in items" :key="seller.id" class="glass-panel rounded-2xl p-5 transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
+                <article v-for="seller in items" :key="seller.id" class="glass-panel brand-interactive-shadow rounded-2xl p-5 transition-all duration-300 hover:-translate-y-1">
                     <div class="flex items-center gap-3">
                         <img :src="seller.avatar" :alt="seller.name" class="h-14 w-14 rounded-full object-cover ring-2 ring-emerald-300/50" loading="lazy" decoding="async">
                         <div class="min-w-0">
@@ -231,7 +231,7 @@ const startChat = (seller) => {
                 <template v-for="(link, index) in paginationLinks()" :key="`${link.url}-${index}`">
                     <span
                         v-if="!link.url"
-                        class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500"
+                        class="page-indicator page-indicator-muted"
                         v-html="link.label"
                     />
                     <Link
@@ -240,10 +240,10 @@ const startChat = (seller) => {
                         preserve-state
                         preserve-scroll
                         :only="['sellers', 'filters']"
-                        class="rounded-lg border px-3 py-2 text-sm transition"
+                        class="page-indicator"
                         :class="link.active
-                            ? 'border-emerald-600 bg-emerald-600 text-white'
-                            : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'"
+                            ? 'page-indicator-active'
+                            : 'page-indicator-idle'"
                         v-html="link.label"
                     />
                 </template>

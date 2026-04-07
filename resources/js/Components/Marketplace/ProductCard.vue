@@ -1,5 +1,5 @@
 ﻿<template>
-    <article class="group animate-rise w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
+    <article class="group brand-interactive-shadow animate-rise w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-all duration-300 hover:-translate-y-1 dark:border-slate-700 dark:bg-slate-900">
         <div class="relative">
             <button
                 type="button"
@@ -26,7 +26,7 @@
         <div class="space-y-2">
             <div class="flex min-h-[1.75rem] flex-wrap items-center gap-2">
                 <span v-if="displayCondition" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ displayCondition }}</span>
-                <span v-if="displayStatus" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ displayStatus }}</span>
+                <span v-if="displayStatus" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">{{ displayStatus }}</span>
             </div>
 
             <Link :href="product.url || '#'">

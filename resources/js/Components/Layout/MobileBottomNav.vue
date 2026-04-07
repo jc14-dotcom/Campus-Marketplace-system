@@ -26,7 +26,7 @@ const isActive = (paths = []) => {
                     <Link
                         :href="route('marketplace.index')"
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
-                        :class="isActive(['/marketplace']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
+                        :class="isActive(['/marketplace']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
                     >
                         <span>Home</span>
                     </Link>
@@ -35,7 +35,7 @@ const isActive = (paths = []) => {
                     <Link
                         :href="route('saved-items.index')"
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
-                        :class="isActive(['/saved-items']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
+                        :class="isActive(['/saved-items']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
                     >
                         <span>Saved</span>
                     </Link>
@@ -44,7 +44,7 @@ const isActive = (paths = []) => {
                     <Link
                         :href="route('products.mine')"
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
-                        :class="isActive(['/my-listings']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
+                        :class="isActive(['/my-listings']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
                     >
                         <span>Listings</span>
                     </Link>
@@ -53,7 +53,7 @@ const isActive = (paths = []) => {
                     <Link
                         :href="route('chat.index')"
                         class="relative inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
-                        :class="isActive(['/chat']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
+                        :class="isActive(['/chat']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
                     >
                         <span>Messages</span>
                         <span v-if="props.unreadMessagesCount > 0" class="absolute right-1.5 top-1.5 rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">{{ unreadBadgeLabel }}</span>
@@ -63,7 +63,7 @@ const isActive = (paths = []) => {
                     <Link
                         :href="route('profile.edit')"
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
-                        :class="isActive(['/profile']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'"
+                        :class="isActive(['/profile']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
                     >
                         <span>Profile</span>
                     </Link>

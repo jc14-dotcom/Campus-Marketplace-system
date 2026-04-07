@@ -29,7 +29,7 @@ const submit = () => {
 
     <section class="relative min-h-screen overflow-hidden p-4 sm:p-6 lg:p-10">
         <div class="pointer-events-none absolute -left-16 top-14 h-56 w-56 rounded-full bg-emerald-300/30 blur-3xl dark:bg-emerald-500/20" />
-        <div class="pointer-events-none absolute -right-16 bottom-4 h-72 w-72 rounded-full bg-sky-300/30 blur-3xl dark:bg-sky-500/20" />
+        <div class="pointer-events-none absolute -right-16 bottom-4 h-72 w-72 rounded-full bg-amber-300/30 blur-3xl dark:bg-amber-500/20" />
 
         <div class="relative mx-auto grid min-h-[calc(100vh-2rem)] max-w-6xl items-center gap-8 lg:grid-cols-[1.05fr_0.95fr]">
             <div class="hidden lg:block">

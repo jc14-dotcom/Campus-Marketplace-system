@@ -34,6 +34,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/products', [ProductController::class, 'store'])->name('products.store');
     Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
     Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
+    Route::patch('/products/{product}/mark-sold', [ProductController::class, 'markAsSold'])->name('products.mark-sold');
     Route::delete('/products/{product}', [ProductController::class, 'destroy'])->name('products.destroy');
     Route::get('/product/{product}', [ProductController::class, 'show'])->name('product.show');
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');

@@ -1,0 +1,28 @@
+# Third-party dependencies
+node_modules/
+vendor/
+
+# Build output and caches
+public/build/
+public/hot
+public/storage/
+public/images/
+bootstrap/cache/
+storage/framework/
+storage/logs/
+node_modules/.vite/
+offline-packages/
+
+# User-generated binary content
+storage/app/public/
+storage/app/public/chat-attachments/
+
+# Lock and cache artifacts
+composer.lock
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+.phpunit.result.cache
+
+# VCS internals
+.git/

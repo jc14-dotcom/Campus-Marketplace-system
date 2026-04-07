@@ -134,21 +134,24 @@ const confirmUnblock = () => {
 <template>
     <Head title="Blocked Users" />
 
-    <AuthenticatedLayout>
-        <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-slate-900 dark:text-slate-100">Blocked users</h2>
-        </template>
+    <AuthenticatedLayout :show-page-header="false">
+        <section class="mx-auto mt-6 max-w-[92rem] space-y-6 px-4 pb-12 sm:px-6 lg:px-8 animate-rise">
+            <div class="glass-panel relative overflow-hidden rounded-2xl p-5 md:p-6">
+                <div class="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-emerald-200/35 blur-2xl" />
+                <div class="absolute -bottom-10 -left-10 h-28 w-28 rounded-full bg-amber-200/30 blur-2xl" />
 
-        <section class="mx-auto max-w-5xl space-y-4 p-4 md:p-6">
-            <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
-                <p class="text-sm text-slate-600 dark:text-slate-300">
-                    People you block are hidden from your conversation list and cannot send you new chat messages.
-                </p>
-                <p class="mt-2 text-xs font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
-                    {{ blockedCountLabel }}
-                </p>
+                <div class="relative z-10">
+                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-700">Safety</p>
+                    <h1 class="mt-2 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 md:text-3xl">Blocked users</h1>
+                    <p class="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                        People you block are hidden from your conversation list and cannot send you new chat messages.
+                    </p>
+                    <p class="mt-3 text-xs font-medium uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
+                        {{ blockedCountLabel }}
+                    </p>
+                </div>
 
-                <div class="mt-4 flex flex-wrap items-center gap-2">
+                <div class="relative z-10 mt-4 flex flex-wrap items-center gap-2">
                     <input
                         v-model="searchTerm"
                         type="search"

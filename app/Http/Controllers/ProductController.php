@@ -40,19 +40,37 @@ class ProductController extends Controller
             ->latest()
             ->paginate(9)
             ->withQueryString()
-            ->through(fn (Product $product) => [
-                'id' => $product->id,
-                'name' => $product->title,
-                'price' => (float) $product->price,
-                'currency' => $product->currency,
-                'category' => $product->category?->name ?? 'General',
-                'status' => $product->status,
-                'updatedAt' => optional($product->updated_at)->format('M d, Y h:i A'),
-                'image' => $this->resolveProductImage($product),
-                'url' => route('product.show', $product),
-                'editUrl' => route('products.edit', $product),
-                'deleteUrl' => route('products.destroy', $product),
-            ]);
+            ->through(function (Product $product) use ($queryText, $status) {
+                $detailQuery = array_filter([
+                    'from' => 'my-listings',
+                    'listings_q' => $queryText !== '' ? $queryText : null,
+                    'listings_status' => $status !== '' ? $status : null,
+                ], fn ($value) => $value !== null && $value !== '');
+
+                $detailUrl = route('product.show', $product);
+                if (count($detailQuery) > 0) {
+                    $detailUrl .= '?'.http_build_query($detailQuery);
+                }
+
+                $editUrl = route('products.edit', $product);
+                if (count($detailQuery) > 0) {
+                    $editUrl .= '?'.http_build_query($detailQuery);
+                }
+
+                return [
+                    'id' => $product->id,
+                    'name' => $product->title,
+                    'price' => (float) $product->price,
+                    'currency' => $product->currency,
+                    'category' => $product->category?->name ?? 'General',
+                    'status' => $product->status,
+                    'updatedAt' => optional($product->updated_at)->format('M d, Y h:i A'),
+                    'image' => $this->resolveProductImage($product),
+                    'url' => $detailUrl,
+                    'editUrl' => $editUrl,
+                    'deleteUrl' => route('products.destroy', $product),
+                ];
+            });
 
         return Inertia::render('MyListings', [
             'products' => $products,
@@ -188,9 +206,27 @@ class ProductController extends Controller
             $this->saveImages($product, $request->file('images', []));
         }
 
+        $returnContext = array_filter(
+            $request->only(['from', 'listings_q', 'listings_status', 'seller', 'seller_q', 'seller_status']),
+            fn ($value) => $value !== null && $value !== ''
+        );
+
         return redirect()
-            ->route('product.show', $product)
+            ->route('product.show', array_merge(['product' => $product], $returnContext))
             ->with('success', 'Product updated successfully.');
+    }
+
+    public function markAsSold(Product $product): RedirectResponse
+    {
+        $this->authorize('update', $product);
+
+        if ($product->status !== 'sold') {
+            $product->update([
+                'status' => 'sold',
+            ]);
+        }
+
+        return back()->with('success', 'Product marked as sold.');
     }
 
     public function destroy(Product $product): RedirectResponse

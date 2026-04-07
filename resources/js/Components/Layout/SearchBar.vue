@@ -1,9 +1,9 @@
 ﻿<template>
     <form class="max-w-5xl mx-auto" @submit.prevent="emit('search', { query: localValue, category: localCategory })">
-        <div class="glass-panel rounded-2xl p-2 flex flex-col md:flex-row gap-2">
+        <div class="glass-panel brand-interactive-shadow rounded-2xl p-2 flex flex-col md:flex-row gap-2">
             <select
                 v-model="localCategory"
-                class="md:w-48 min-h-11 text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 focus:ring-2 focus:ring-emerald-300 font-medium rounded-xl text-sm px-4 py-3 focus:outline-none"
+                class="focus-ring-brand md:w-48 min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 @change="emit('update:selectedCategory', localCategory)"
             >
                 <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
@@ -14,13 +14,13 @@
                 <input
                     v-model="localValue"
                     type="search"
-                    class="w-full min-h-11 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-11 py-3 text-slate-700 dark:text-slate-200 text-sm focus:ring-2 focus:ring-emerald-300 focus:border-emerald-400"
+                    class="focus-ring-brand w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-11 py-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     :placeholder="placeholder"
                     @input="emit('update:modelValue', localValue)"
                 >
             </div>
 
-            <button type="submit" class="inline-flex min-h-11 items-center justify-center text-white bg-emerald-600 hover:bg-emerald-700 focus:ring-4 focus:ring-emerald-300 font-medium rounded-xl text-sm px-5 py-3 transition-colors w-full md:w-auto">
+            <button type="submit" class="brand-primary-btn brand-interactive-shadow focus-ring-brand min-h-11 w-full md:w-auto">
                 <svg class="w-4 h-4 me-1.5" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-width="2" d="m21 21-3.5-3.5M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"/></svg>
                 Search
             </button>

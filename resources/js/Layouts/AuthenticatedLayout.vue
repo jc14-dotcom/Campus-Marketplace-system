@@ -5,32 +5,52 @@ import ToastNotifications from '@/Components/UI/ToastNotifications.vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 
+defineProps({
+    showPageHeader: {
+        type: Boolean,
+        default: true,
+    },
+});
+
 const page = usePage();
 
 const navItems = computed(() => [
     {
         label: 'Home',
         href: route('marketplace.index'),
+        activePath: '/marketplace',
+        activeSort: null,
         only: ['products', 'filters'],
         preserveState: true,
         preserveScroll: true,
         replace: true,
     },
-    { label: 'My Listings', href: route('products.mine') },
+    {
+        label: 'My Listings',
+        href: route('products.mine'),
+        activePath: '/my-listings',
+    },
     {
         label: 'Sellers',
         href: route('sellers.index'),
+        activePath: '/sellers',
     },
     {
         label: 'Deals',
         href: route('marketplace.index'),
+        activePath: '/marketplace',
+        activeSort: 'deals',
         data: { sort: 'deals' },
         only: ['products', 'filters'],
         preserveState: true,
         preserveScroll: true,
         replace: true,
     },
-    { label: 'Sell', href: route('products.create') },
+    {
+        label: 'Sell',
+        href: route('products.create'),
+        activePath: '/products/create',
+    },
 ]);
 
 const savedCount = computed(() => Number(page.props.savedCount ?? 0));
@@ -206,7 +226,7 @@ onBeforeUnmount(() => {
             <!-- Page Heading -->
             <header
                 class="bg-white dark:bg-slate-900 shadow"
-                v-if="$slots.header"
+                v-if="showPageHeader && $slots.header"
             >
                 <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
                     <slot name="header" />

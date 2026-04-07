@@ -9,6 +9,41 @@ import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const allowedBrandThemes = ['logo', 'green'];
+
+const normalizeBrandTheme = (theme) => (
+    allowedBrandThemes.includes(theme) ? theme : 'logo'
+);
+
+const setBrandTheme = (theme, persist = true) => {
+    const normalizedTheme = normalizeBrandTheme(theme);
+    document.documentElement.setAttribute('data-brand-theme', normalizedTheme);
+
+    if (persist) {
+        localStorage.setItem('brand-theme', normalizedTheme);
+    }
+
+    return normalizedTheme;
+};
+
+const initializeBrandTheme = () => {
+    const savedTheme = localStorage.getItem('brand-theme');
+
+    // Default to the Campus Cart logo palette while keeping classic green available.
+    return setBrandTheme(savedTheme ?? 'logo', true);
+};
+
+initializeBrandTheme();
+
+window.__marketplaceTheme = {
+    options: allowedBrandThemes,
+    getBrandTheme: () => normalizeBrandTheme(
+        localStorage.getItem('brand-theme')
+        || document.documentElement.getAttribute('data-brand-theme')
+        || 'logo',
+    ),
+    setBrandTheme,
+};
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,

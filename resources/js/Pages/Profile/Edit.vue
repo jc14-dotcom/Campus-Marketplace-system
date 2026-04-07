@@ -22,18 +22,14 @@ const user = computed(() => page.props.auth?.user ?? {});
 <template>
     <Head title="Profile" />
 
-    <AuthenticatedLayout>
-        <template #header>
-            <h2
-                class="text-xl font-semibold leading-tight text-gray-800 dark:text-slate-100"
-            >
-                Profile
-            </h2>
-        </template>
+    <AuthenticatedLayout :show-page-header="false">
 
         <section class="mx-auto max-w-7xl space-y-6 px-4 py-6 md:px-6 animate-rise">
-            <div class="glass-panel overflow-hidden rounded-3xl p-6 md:p-8">
-                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div class="glass-panel relative overflow-hidden rounded-3xl p-6 md:p-8">
+                <div class="absolute -right-12 -top-12 h-36 w-36 rounded-full bg-emerald-200/35 blur-2xl" />
+                <div class="absolute -left-10 -bottom-12 h-32 w-32 rounded-full bg-amber-200/30 blur-2xl" />
+
+                <div class="relative z-10 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div class="flex items-center gap-4">
                         <img
                             class="h-16 w-16 rounded-2xl object-cover ring-2 ring-emerald-400/60"

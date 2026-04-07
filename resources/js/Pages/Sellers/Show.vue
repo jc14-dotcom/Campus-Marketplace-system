@@ -233,8 +233,11 @@ const buildProductUrl = (productId) => {
         </template>
 
         <section class="mx-auto max-w-7xl space-y-6 p-4 md:p-6 animate-rise">
-            <div class="glass-panel rounded-2xl p-5 md:p-6">
-                <div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div class="glass-panel relative overflow-hidden rounded-2xl p-5 md:p-6">
+                <div class="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-emerald-200/35 blur-2xl" />
+                <div class="absolute -left-8 -bottom-10 h-28 w-28 rounded-full bg-amber-200/30 blur-2xl" />
+
+                <div class="relative z-10 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <div class="flex items-start gap-4 md:items-center">
                         <Link
                             :href="route('sellers.index')"
@@ -362,7 +365,7 @@ const buildProductUrl = (productId) => {
                 <template v-for="(link, index) in paginationLinks" :key="`${link.url}-${index}`">
                     <span
                         v-if="!link.url"
-                        class="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500"
+                        class="page-indicator page-indicator-muted"
                         v-html="link.label"
                     />
                     <Link
@@ -371,10 +374,10 @@ const buildProductUrl = (productId) => {
                         preserve-state
                         preserve-scroll
                         :only="['products', 'filters']"
-                        class="rounded-lg border px-3 py-2 text-sm transition"
+                        class="page-indicator"
                         :class="link.active
-                            ? 'border-emerald-600 bg-emerald-600 text-white'
-                            : 'border-slate-200 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'"
+                            ? 'page-indicator-active'
+                            : 'page-indicator-idle'"
                         v-html="link.label"
                     />
                 </template>

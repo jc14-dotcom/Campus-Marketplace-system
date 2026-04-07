@@ -8,8 +8,15 @@ const open = ref(false);
 const root = ref(null);
 const confirmingSignOut = ref(false);
 const page = usePage();
+const currentBrandTheme = ref('logo');
+
+const themeLabels = {
+    logo: 'Logo Theme',
+    green: 'Classic Green',
+};
 
 const user = computed(() => page.props.auth?.user ?? {});
+const currentBrandThemeLabel = computed(() => themeLabels[currentBrandTheme.value] ?? themeLabels.logo);
 
 const toggle = () => {
     open.value = !open.value;
@@ -33,6 +40,24 @@ const confirmSignOut = () => {
     router.post(route('logout'));
 };
 
+const syncBrandTheme = () => {
+    const savedTheme = localStorage.getItem('brand-theme');
+    currentBrandTheme.value = savedTheme === 'green' ? 'green' : 'logo';
+};
+
+const setBrandTheme = (theme) => {
+    const normalizedTheme = theme === 'green' ? 'green' : 'logo';
+
+    if (window.__marketplaceTheme?.setBrandTheme) {
+        window.__marketplaceTheme.setBrandTheme(normalizedTheme, true);
+    } else {
+        document.documentElement.setAttribute('data-brand-theme', normalizedTheme);
+        localStorage.setItem('brand-theme', normalizedTheme);
+    }
+
+    currentBrandTheme.value = normalizedTheme;
+};
+
 const onClickOutside = (event) => {
     if (!root.value) {
         return;
@@ -44,6 +69,7 @@ const onClickOutside = (event) => {
 };
 
 onMounted(() => {
+    syncBrandTheme();
     document.addEventListener('click', onClickOutside);
 });
 
@@ -82,6 +108,41 @@ onUnmounted(() => {
                 >
                     Profile
                 </Link>
+
+                <div class="mt-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <p class="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">Theme options</p>
+                    <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                        Active: <span class="font-semibold text-slate-800 dark:text-slate-100">{{ currentBrandThemeLabel }}</span>
+                    </p>
+
+                    <div class="mt-2 grid grid-cols-2 gap-2">
+                        <button
+                            type="button"
+                            class="rounded-lg px-2 py-1.5 text-xs font-semibold transition"
+                            :class="currentBrandTheme === 'logo'
+                                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                : 'border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'"
+                            @click="setBrandTheme('logo')"
+                        >
+                            Logo theme
+                        </button>
+
+                        <button
+                            type="button"
+                            class="rounded-lg px-2 py-1.5 text-xs font-semibold transition"
+                            :class="currentBrandTheme === 'green'
+                                ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                : 'border border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'"
+                            @click="setBrandTheme('green')"
+                        >
+                            Classic green
+                        </button>
+                    </div>
+
+                    <p class="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
+                        Ready for future super admin theme controls.
+                    </p>
+                </div>
 
                 <button
                     type="button"

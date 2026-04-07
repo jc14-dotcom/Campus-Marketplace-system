@@ -1,6 +1,6 @@
 ﻿<template>
-    <section class="glass-panel rounded-2xl p-5 md:p-8">
-        <div class="grid gap-6 md:grid-cols-[1.2fr_1fr] md:items-start">
+    <section class="glass-panel relative rounded-2xl p-5 md:p-8">
+        <div class="grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-start">
             <div>
                 <div class="flex items-start gap-3">
                     <div v-if="$slots.leadingAction" class="shrink-0 pt-1">
@@ -8,7 +8,7 @@
                     </div>
 
                     <button type="button" class="block min-w-0 flex-1" @click="openPreview">
-                        <img class="rounded-2xl w-full h-72 md:h-[28rem] object-cover" :src="selectedImage" :alt="product.name">
+                        <img class="rounded-2xl w-full h-72 sm:h-80 lg:h-[28rem] object-cover" :src="selectedImage" :alt="product.name">
                     </button>
                 </div>
 
@@ -31,14 +31,18 @@
                         Featured Product
                     </span>
 
-                    <div v-if="$slots.actions" class="shrink-0">
-                        <slot name="actions" />
+                    <div v-if="$slots.topActions" class="absolute right-5 top-5 z-20 lg:static lg:w-auto lg:shrink-0">
+                        <slot name="topActions" />
                     </div>
                 </div>
 
                 <h1 class="mt-4 text-2xl md:text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">{{ product.name }}</h1>
                 <p class="mt-3 text-slate-600 dark:text-slate-300 leading-relaxed">{{ product.description }}</p>
                 <div class="mt-6 text-3xl font-bold text-slate-900 dark:text-slate-100">{{ formattedPrice }}</div>
+
+                <div v-if="$slots.actions" class="mt-6">
+                    <slot name="actions" />
+                </div>
             </div>
         </div>
 

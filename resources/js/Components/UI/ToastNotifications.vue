@@ -91,7 +91,7 @@ onBeforeUnmount(() => {
                     ? 'border-emerald-300 bg-emerald-50/95 text-emerald-900 dark:border-emerald-700 dark:bg-emerald-900/80 dark:text-emerald-100'
                     : toast.type === 'error'
                         ? 'border-rose-300 bg-rose-50/95 text-rose-900 dark:border-rose-700 dark:bg-rose-900/80 dark:text-rose-100'
-                        : 'border-sky-300 bg-sky-50/95 text-sky-900 dark:border-sky-700 dark:bg-sky-900/80 dark:text-sky-100'"
+                        : 'border-amber-300 bg-amber-50/95 text-amber-900 dark:border-amber-700 dark:bg-amber-900/80 dark:text-amber-100'"
             >
                 <div class="flex items-start gap-3">
                     <div class="mt-0.5 h-2 w-2 rounded-full"
@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
                             ? 'bg-emerald-500'
                             : toast.type === 'error'
                                 ? 'bg-rose-500'
-                                : 'bg-sky-500'" />
+                                : 'bg-amber-500'" />
                     <p class="flex-1 text-sm font-medium leading-5">{{ toast.message }}</p>
                     <button
                         type="button"
