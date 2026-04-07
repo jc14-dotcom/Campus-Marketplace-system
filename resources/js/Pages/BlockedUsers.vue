@@ -5,7 +5,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import UiModal from '@/Components/UI/Modal.vue';
 import { Head } from '@inertiajs/vue3';
 import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps({
     blockedUsers: {
@@ -32,6 +32,7 @@ const isSubmitting = ref(false);
 const isListLoading = ref(false);
 const localCurrentPage = ref(Number(props.blockedUsers?.current_page || 1));
 const localLastPage = ref(Number(props.blockedUsers?.last_page || 1));
+const searchInputRef = ref(null);
 let listRequestToken = 0;
 let activeListAbortController = null;
 let blockingRequestCount = 0;
@@ -130,6 +131,22 @@ watch(() => props.blockedUsers, (next) => {
 
 watch(() => props.filters?.q, (next) => {
     syncFromServer(next);
+});
+
+const syncRestoredSearchValue = () => {
+    const restored = String(searchInputRef.value?.value || '').trim();
+    const current = normalizedValue();
+
+    if (restored === current) {
+        return;
+    }
+
+    searchTerm.value = restored;
+    applyNow({ force: true });
+};
+
+onMounted(() => {
+    window.setTimeout(syncRestoredSearchValue, 0);
 });
 
 onBeforeUnmount(() => {
@@ -232,10 +249,14 @@ const confirmUnblock = () => {
 
                 <div class="relative z-10 mt-4 flex flex-wrap items-center gap-2">
                     <input
+                        ref="searchInputRef"
                         v-model="searchTerm"
                         type="search"
                         placeholder="Search by name or email"
                         class="h-10 min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:ring-emerald-900/40"
+                        autocomplete="off"
+                        autocapitalize="off"
+                        spellcheck="false"
                         @keydown.enter.prevent="runSearch"
                     >
 
