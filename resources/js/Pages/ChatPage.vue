@@ -54,6 +54,7 @@ const PRESENCE_OFFLINE_GRACE_MS = 60000;
 const pendingOfflineTimers = new Map();
 let initialPresenceSettleTimer = null;
 const typingTimers = new Map();
+const pendingConversationSummaryRequests = new Map();
 const page = usePage();
 const currentUserName = computed(() => String(page.props.auth?.user?.name || 'User'));
 const currentUserAvatar = computed(() => {
@@ -232,6 +233,63 @@ const handlePresenceUsers = (event) => {
 
 const findConversation = (conversationId) => {
 	return localConversations.value.find((item) => item.id === Number(conversationId)) || null;
+};
+
+const upsertConversationSummary = (rawConversation) => {
+	const summary = normalizeConversation(rawConversation || {});
+	if (!summary.id || summary.blockedByMe) {
+		return null;
+	}
+
+	const existingIndex = localConversations.value.findIndex((item) => item.id === summary.id);
+	if (existingIndex === -1) {
+		localConversations.value = [summary, ...localConversations.value];
+		if (!activeConversationId.value) {
+			activeConversationId.value = summary.id;
+		}
+		return summary;
+	}
+
+	const existing = localConversations.value[existingIndex];
+	const merged = {
+		...summary,
+		messages: existing.messagesLoaded ? existing.messages : summary.messages,
+		messagesLoaded: existing.messagesLoaded || summary.messagesLoaded,
+		hasMoreMessages: existing.messagesLoaded ? existing.hasMoreMessages : summary.hasMoreMessages,
+		oldestLoadedMessageId: existing.messagesLoaded ? existing.oldestLoadedMessageId : summary.oldestLoadedMessageId,
+	};
+
+	localConversations.value.splice(existingIndex, 1, merged);
+	return merged;
+};
+
+const fetchConversationSummary = async (conversationId) => {
+	const id = Number(conversationId || 0);
+	if (!id) {
+		return null;
+	}
+
+	if (pendingConversationSummaryRequests.has(id)) {
+		return pendingConversationSummaryRequests.get(id);
+	}
+
+	const requestPromise = window.axios
+		.get(route('chat.conversations.summary', id))
+		.then(({ data }) => {
+			const merged = upsertConversationSummary(data?.conversation || null);
+			if (!merged) {
+				return null;
+			}
+
+			return findConversation(merged.id);
+		})
+		.catch(() => null)
+		.finally(() => {
+			pendingConversationSummaryRequests.delete(id);
+		});
+
+	pendingConversationSummaryRequests.set(id, requestPromise);
+	return requestPromise;
 };
 
 const moveConversationToTop = (conversationId) => {
@@ -417,27 +475,29 @@ const markMessagesRead = (conversationId, messageIds = []) => {
 	});
 };
 
-const handleIncomingMessage = (eventPayload) => {
+const handleIncomingMessage = async (eventPayload) => {
 	const conversationId = Number(eventPayload?.conversationId || 0);
 	if (!conversationId) {
 		return;
 	}
 
 	const message = normalizeMessage(eventPayload?.message || {});
-	const conversation = findConversation(conversationId);
+	let conversation = findConversation(conversationId);
 
 	if (!conversation) {
-		router.reload({
-			only: ['conversations', 'initialConversationId', 'unreadMessagesCount'],
-			preserveState: true,
-			preserveScroll: true,
-		});
-		return;
+		conversation = await fetchConversationSummary(conversationId);
+
+		if (!conversation) {
+			router.reload({
+				only: ['conversations', 'initialConversationId', 'unreadMessagesCount'],
+				preserveState: true,
+				preserveScroll: true,
+			});
+			return;
+		}
 	}
 
-	if (!conversation.messages.some((item) => item.id === message.id)) {
-		conversation.messages.push(message);
-	}
+	conversation.messages = mergeMessages(conversation.messages || [], [message]);
 
 	refreshConversationPreview(conversation);
 

@@ -3,8 +3,9 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import UiModal from '@/Components/UI/Modal.vue';
-import { Head, router } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { Head } from '@inertiajs/vue3';
+import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
     blockedUsers: {
@@ -28,44 +29,126 @@ const localBlockedUsers = ref(Array.isArray(props.blockedUsers?.data) ? [...prop
 const localTotal = ref(Number(props.blockedUsers?.total || 0));
 const confirmingUnblockUser = ref(null);
 const isSubmitting = ref(false);
-const searchTerm = ref(String(props.filters?.q || ''));
+const isListLoading = ref(false);
+const localCurrentPage = ref(Number(props.blockedUsers?.current_page || 1));
+const localLastPage = ref(Number(props.blockedUsers?.last_page || 1));
+let listRequestToken = 0;
+let activeListAbortController = null;
+let blockingRequestCount = 0;
+
+const fetchBlockedUsers = (params = {}, { showLoading = false } = {}) => {
+    if (showLoading) {
+        blockingRequestCount += 1;
+        isListLoading.value = true;
+    }
+
+    const currentToken = ++listRequestToken;
+
+    if (activeListAbortController) {
+        activeListAbortController.abort();
+    }
+
+    const controller = new AbortController();
+    activeListAbortController = controller;
+
+    window.axios.get(route('blocked-users.list'), {
+        params,
+        signal: controller.signal,
+    }).then(({ data }) => {
+        if (currentToken !== listRequestToken) {
+            return;
+        }
+
+        const payload = data?.blockedUsers || {};
+        localBlockedUsers.value = Array.isArray(payload.data) ? payload.data : [];
+        localTotal.value = Number(payload.total || 0);
+        localCurrentPage.value = Number(payload.current_page || 1);
+        localLastPage.value = Number(payload.last_page || 1);
+    }).catch((error) => {
+        if (currentToken !== listRequestToken) {
+            return;
+        }
+
+        if (error?.code === 'ERR_CANCELED' || error?.name === 'CanceledError') {
+            return;
+        }
+
+        window.dispatchEvent(new CustomEvent('app:toast', {
+            detail: {
+                type: 'error',
+                message: 'Unable to refresh blocked users right now.',
+                timeout: 2400,
+            },
+        }));
+    }).finally(() => {
+        if (showLoading) {
+            blockingRequestCount = Math.max(0, blockingRequestCount - 1);
+            isListLoading.value = blockingRequestCount > 0;
+        }
+
+        if (currentToken === listRequestToken && activeListAbortController === controller) {
+            activeListAbortController = null;
+        }
+    });
+};
+
+const {
+    value: searchTerm,
+    applyNow,
+    syncFromServer,
+    clearAndApply,
+    normalizedValue,
+    hasValue,
+} = useDebouncedSearchSync({
+    initialValue: props.filters?.q || '',
+    delay: 300,
+    minimumDelay: 0,
+    minLength: 1,
+    onApply: (query) => {
+        fetchBlockedUsers({
+            q: query || undefined,
+        });
+    },
+});
 
 const blockedCountLabel = computed(() => {
     const count = localTotal.value;
     return count === 1 ? '1 blocked user' : `${count} blocked users`;
 });
 
-const currentPage = computed(() => Number(props.blockedUsers?.current_page || 1));
-const lastPage = computed(() => Number(props.blockedUsers?.last_page || 1));
+const currentPage = computed(() => Number(localCurrentPage.value || 1));
+const lastPage = computed(() => Number(localLastPage.value || 1));
 const hasPreviousPage = computed(() => currentPage.value > 1);
 const hasNextPage = computed(() => currentPage.value < lastPage.value);
 
 watch(() => props.blockedUsers, (next) => {
     localBlockedUsers.value = Array.isArray(next?.data) ? [...next.data] : [];
     localTotal.value = Number(next?.total || 0);
+    localCurrentPage.value = Number(next?.current_page || 1);
+    localLastPage.value = Number(next?.last_page || 1);
 }, { deep: true });
 
 watch(() => props.filters?.q, (next) => {
-    searchTerm.value = String(next || '');
+    syncFromServer(next);
+});
+
+onBeforeUnmount(() => {
+    if (activeListAbortController) {
+        activeListAbortController.abort();
+        activeListAbortController = null;
+    }
 });
 
 const runSearch = () => {
-    router.get(route('blocked-users.index'), {
-        q: searchTerm.value || undefined,
-    }, {
-        preserveScroll: true,
-        preserveState: true,
-        replace: true,
-    });
+    applyNow({ force: true });
 };
 
 const clearSearch = () => {
-    if (!searchTerm.value) {
+    if (!hasValue.value || isListLoading.value) {
         return;
     }
 
-    searchTerm.value = '';
-    runSearch();
+    clearAndApply();
 };
 
 const goToPage = (page) => {
@@ -74,14 +157,10 @@ const goToPage = (page) => {
         return;
     }
 
-    router.get(route('blocked-users.index'), {
-        q: searchTerm.value || undefined,
+    fetchBlockedUsers({
+        q: normalizedValue() || undefined,
         page: targetPage,
-    }, {
-        preserveScroll: true,
-        preserveState: true,
-        replace: true,
-    });
+    }, { showLoading: true });
 };
 
 const openUnblockModal = (user) => {
@@ -159,49 +238,62 @@ const confirmUnblock = () => {
                         class="h-10 min-w-[220px] flex-1 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:ring-emerald-900/40"
                         @keydown.enter.prevent="runSearch"
                     >
+
                     <SecondaryButton type="button" @click="runSearch">
                         Search
                     </SecondaryButton>
-                    <SecondaryButton type="button" @click="clearSearch">
+                    <SecondaryButton type="button" :disabled="!hasValue || isListLoading" @click="clearSearch">
                         Clear
                     </SecondaryButton>
                 </div>
+
             </div>
 
-            <div
-                v-if="localBlockedUsers.length"
-                class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700"
-            >
-                <ul class="divide-y divide-slate-200 dark:divide-slate-800">
-                    <li
-                        v-for="user in localBlockedUsers"
-                        :key="user.id"
-                        class="flex flex-wrap items-center justify-between gap-3 p-4"
-                    >
-                        <div class="flex min-w-0 items-center gap-3">
-                            <img
-                                :src="user.avatar || '/images/avatar-default.svg'"
-                                :alt="user.name"
-                                class="h-11 w-11 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-700"
-                            >
-                            <div class="min-w-0">
-                                <p class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ user.name || 'User' }}</p>
-                                <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ user.email || 'No email available' }}</p>
+            <div class="relative">
+                <div
+                    v-if="isListLoading"
+                    class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/60 dark:bg-slate-950/40"
+                >
+                    <span class="rounded-lg bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm dark:bg-slate-900/90 dark:text-slate-200">
+                        Refreshing list...
+                    </span>
+                </div>
+
+                <div
+                    v-if="localBlockedUsers.length"
+                    class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700"
+                >
+                    <ul class="divide-y divide-slate-200 dark:divide-slate-800">
+                        <li
+                            v-for="user in localBlockedUsers"
+                            :key="user.id"
+                            class="flex flex-wrap items-center justify-between gap-3 p-4"
+                        >
+                            <div class="flex min-w-0 items-center gap-3">
+                                <img
+                                    :src="user.avatar || '/images/avatar-default.svg'"
+                                    :alt="user.name"
+                                    class="h-11 w-11 rounded-full object-cover ring-2 ring-slate-200 dark:ring-slate-700"
+                                >
+                                <div class="min-w-0">
+                                    <p class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ user.name || 'User' }}</p>
+                                    <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ user.email || 'No email available' }}</p>
+                                </div>
                             </div>
-                        </div>
 
-                        <DangerButton type="button" @click="openUnblockModal(user)">
-                            Unblock
-                        </DangerButton>
-                    </li>
-                </ul>
-            </div>
+                            <DangerButton type="button" @click="openUnblockModal(user)">
+                                Unblock
+                            </DangerButton>
+                        </li>
+                    </ul>
+                </div>
 
-            <div
-                v-else
-                class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900"
-            >
-                <p class="text-sm text-slate-600 dark:text-slate-300">No blocked users yet.</p>
+                <div
+                    v-else
+                    class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-900"
+                >
+                    <p class="text-sm text-slate-600 dark:text-slate-300">No blocked users yet.</p>
+                </div>
             </div>
 
             <div

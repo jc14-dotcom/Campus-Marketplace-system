@@ -3,26 +3,27 @@
         <div class="glass-panel rounded-2xl w-full max-w-[92rem] mx-auto p-6 md:p-8">
             <div class="grid gap-8 lg:grid-cols-[1.5fr_repeat(3,minmax(0,1fr))]">
                 <div class="space-y-4">
-                    <a :href="brandUrl" class="inline-flex items-center space-x-3 rtl:space-x-reverse">
+                    <component :is="resolveLinkComponent(brandUrl)" :href="brandUrl" class="inline-flex items-center space-x-3 rtl:space-x-reverse">
                         <img v-if="logoSrc" :src="logoSrc" class="h-7" :alt="`${brandName} logo`">
                         <span class="self-center whitespace-nowrap text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ brandName }}</span>
-                    </a>
+                    </component>
 
                     <p class="max-w-sm text-sm leading-relaxed text-slate-600 dark:text-slate-300">{{ description }}</p>
 
-                    <a
+                    <component
+                        :is="resolveLinkComponent(primaryCta.href)"
                         :href="primaryCta.href"
                         class="inline-flex items-center rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
                     >
                         {{ primaryCta.label }}
-                    </a>
+                    </component>
                 </div>
 
                 <div v-for="section in resolvedSections" :key="section.title" class="space-y-3">
                     <h3 class="text-sm font-semibold uppercase tracking-wide text-slate-800 dark:text-slate-100">{{ section.title }}</h3>
                     <ul class="space-y-2 text-sm text-slate-600 dark:text-slate-300">
                         <li v-for="link in section.links || []" :key="`${section.title}-${link.label}`">
-                            <a :href="link.href" class="transition hover:text-slate-900 dark:hover:text-slate-100">{{ link.label }}</a>
+                            <component :is="resolveLinkComponent(link.href)" :href="link.href" class="transition hover:text-slate-900 dark:hover:text-slate-100">{{ link.label }}</component>
                         </li>
                     </ul>
                 </div>
@@ -32,7 +33,7 @@
             <div class="flex flex-col gap-2 text-sm text-slate-500 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between">
                 <span>
                     {{ copyrightPrefix }} {{ year }}
-                    <a :href="brandUrl" class="hover:text-slate-800 dark:hover:text-slate-200">{{ brandName }}</a>.
+                    <component :is="resolveLinkComponent(brandUrl)" :href="brandUrl" class="hover:text-slate-800 dark:hover:text-slate-200">{{ brandName }}</component>.
                     {{ copyrightSuffix }}
                 </span>
                 <span class="text-xs uppercase tracking-wide">Campus marketplace experience</span>
@@ -43,6 +44,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import { Link } from '@inertiajs/vue3';
 
 const props = defineProps({
     brandName: {
@@ -154,5 +156,9 @@ const resolvedSections = computed(() => {
 
     return [];
 });
+
+const isExternalUrl = (href) => /^(https?:|mailto:|tel:)/i.test(String(href || ''));
+
+const resolveLinkComponent = (href) => (isExternalUrl(href) ? 'a' : Link);
 </script>
 

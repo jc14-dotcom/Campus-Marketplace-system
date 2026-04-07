@@ -204,6 +204,56 @@ class ChatController extends Controller
         ]);
     }
 
+    public function conversationSummary(Request $request, Conversation $conversation): JsonResponse
+    {
+        $this->authorize('view', $conversation);
+
+        $userId = (int) $request->user()->id;
+
+        $conversation->load([
+            'product:id,title',
+            'buyer:id,name,avatar_path',
+            'seller:id,name,avatar_path',
+            'messages' => fn ($query) => $query
+                ->with($this->messageQueryRelations())
+                ->latest()
+                ->limit(1),
+        ])->loadCount([
+            'messages as unread_count' => fn ($query) => $query
+                ->where('is_read', false)
+                ->where('sender_id', '!=', $userId),
+        ]);
+
+        $partnerId = (int) $conversation->buyer_id === $userId
+            ? (int) $conversation->seller_id
+            : (int) $conversation->buyer_id;
+
+        $blockedByMeIds = UserBlock::query()
+            ->where('blocker_id', $userId)
+            ->where('blocked_id', $partnerId)
+            ->exists()
+            ? [$partnerId]
+            : [];
+
+        $blockedMeIds = UserBlock::query()
+            ->where('blocked_id', $userId)
+            ->where('blocker_id', $partnerId)
+            ->exists()
+            ? [$partnerId]
+            : [];
+
+        $conversationPayload = $this->transformConversations(
+            collect([$conversation]),
+            $userId,
+            $blockedByMeIds,
+            $blockedMeIds
+        );
+
+        return response()->json([
+            'conversation' => $conversationPayload[0] ?? null,
+        ]);
+    }
+
     public function storeConversation(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -446,34 +496,28 @@ class ChatController extends Controller
         ]);
         $search = trim((string) ($validated['q'] ?? ''));
 
-        $blockedUsersQuery = UserBlock::query()
-            ->where('blocker_id', $userId)
-            ->with('blocked:id,name,email,avatar_path');
-
-        if ($search !== '') {
-            $blockedUsersQuery->whereHas('blocked', function ($query) use ($search) {
-                $query->where('name', 'like', '%' . $search . '%')
-                    ->orWhere('email', 'like', '%' . $search . '%');
-            });
-        }
-
-        $blockedUsers = $blockedUsersQuery
-            ->latest()
-            ->paginate(10)
-            ->withQueryString();
-
-        $blockedUsers->getCollection()->transform(function (UserBlock $block) {
-            return [
-                'id' => (int) $block->blocked_id,
-                'name' => $block->blocked?->name ?? 'User',
-                'email' => $block->blocked?->email ?? '',
-                'avatar' => $block->blocked?->avatar_url ?? '/images/avatar-default.svg',
-                'blockedAt' => optional($block->created_at)->toIso8601String(),
-            ];
-        });
+        $blockedUsers = $this->buildBlockedUsersPage($userId, $search);
 
         return Inertia::render('BlockedUsers', [
             'blockedUsers' => $blockedUsers,
+            'filters' => [
+                'q' => $search,
+            ],
+        ]);
+    }
+
+    public function blockedUsersList(Request $request): JsonResponse
+    {
+        $userId = (int) $request->user()->id;
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+        $search = trim((string) ($validated['q'] ?? ''));
+
+        $blockedUsers = $this->buildBlockedUsersPage($userId, $search);
+
+        return response()->json([
+            'blockedUsers' => $this->serializeBlockedUsersPage($blockedUsers),
             'filters' => [
                 'q' => $search,
             ],
@@ -517,6 +561,49 @@ class ChatController extends Controller
             'conversationId' => (int) $conversation->id,
             'readMessageIds' => $readIds,
         ]);
+    }
+
+    private function buildBlockedUsersPage(int $userId, string $search)
+    {
+        $blockedUsersQuery = UserBlock::query()
+            ->where('blocker_id', $userId)
+            ->with('blocked:id,name,email,avatar_path');
+
+        if ($search !== '') {
+            $blockedUsersQuery->whereHas('blocked', function ($query) use ($search) {
+                $query->where('name', 'like', '%' . $search . '%')
+                    ->orWhere('email', 'like', '%' . $search . '%');
+            });
+        }
+
+        $blockedUsers = $blockedUsersQuery
+            ->latest()
+            ->paginate(10)
+            ->withQueryString();
+
+        $blockedUsers->setCollection(
+            $blockedUsers->getCollection()->map(function (UserBlock $block) {
+                return [
+                    'id' => (int) $block->blocked_id,
+                    'name' => (string) ($block->blocked?->name ?? 'User'),
+                    'email' => (string) ($block->blocked?->email ?? ''),
+                    'avatar' => (string) ($block->blocked?->avatar_url ?? '/images/avatar-default.svg'),
+                    'blockedAt' => optional($block->created_at)->toIso8601String(),
+                ];
+            })->values()
+        );
+
+        return $blockedUsers;
+    }
+
+    private function serializeBlockedUsersPage($blockedUsers): array
+    {
+        return [
+            'data' => $blockedUsers->items(),
+            'current_page' => (int) $blockedUsers->currentPage(),
+            'last_page' => (int) $blockedUsers->lastPage(),
+            'total' => (int) $blockedUsers->total(),
+        ];
     }
 
     public function destroyMessage(Request $request, Message $message): JsonResponse

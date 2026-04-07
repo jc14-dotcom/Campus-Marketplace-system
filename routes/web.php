@@ -39,10 +39,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/product/{product}', [ProductController::class, 'show'])->name('product.show');
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
     Route::get('/blocked-users', [ChatController::class, 'blockedUsers'])->name('blocked-users.index');
+    Route::get('/blocked-users/list', [ChatController::class, 'blockedUsersList'])->name('blocked-users.list');
     Route::delete('/blocked-users/{blockedUser}', [ChatController::class, 'unblockUser'])->name('blocked-users.destroy');
     Route::post('/chat/conversations', [ChatController::class, 'storeConversation'])->name('chat.conversations.store');
     Route::post('/chat/conversations/{conversation}/block', [ChatController::class, 'blockConversationUser'])->name('chat.conversations.block');
     Route::post('/chat/conversations/{conversation}/read', [ChatController::class, 'markConversationRead'])->name('chat.conversations.read');
+    Route::get('/chat/conversations/{conversation}/summary', [ChatController::class, 'conversationSummary'])->name('chat.conversations.summary');
     Route::get('/chat/conversations/{conversation}/messages', [ChatController::class, 'conversationMessages'])->name('chat.conversations.messages');
     Route::delete('/chat/conversations/{conversation}', [ChatController::class, 'destroyConversation'])->name('chat.conversations.destroy');
 

@@ -1,10 +1,11 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import SearchBar from '@/Components/Layout/SearchBar.vue';
 import CategoryFilter from '@/Components/Marketplace/CategoryFilter.vue';
 import ProductGrid from '@/Components/Marketplace/ProductGrid.vue';
+import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
 import { normalizeProduct } from '@/types/contracts';
 
 const props = defineProps({
@@ -22,10 +23,9 @@ const props = defineProps({
     },
 });
 
-const query = ref(props.filters.q || '');
 const selectedCategory = ref(props.filters.category || 'All');
-const debounceHandle = ref(null);
 const saveStates = ref({});
+const isListLoading = ref(false);
 
 const ensureSaveState = (product) => {
     const id = Number(product.id);
@@ -74,22 +74,39 @@ const normalizedProducts = computed(() => (props.products.data || []).map((item)
 }).filter((product) => product.isSaved));
 const paginationLinks = computed(() => props.products.links || []);
 
-const applyFilters = () => {
+const fetchProducts = (nextQuery) => {
+    const normalizedQuery = String(nextQuery || '').trim();
+    const normalizedCategory = String(selectedCategory.value || 'All');
+
+    isListLoading.value = true;
+
     router.get(route('saved-items.index'), {
-        q: query.value || undefined,
-        category: selectedCategory.value !== 'All' ? selectedCategory.value : undefined,
+        q: normalizedQuery || undefined,
+        category: normalizedCategory !== 'All' ? normalizedCategory : undefined,
     }, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
+        showProgress: false,
         only: ['products', 'filters'],
+        onFinish: () => {
+            isListLoading.value = false;
+        },
     });
 };
 
-const applyFiltersDebounced = () => {
-    clearTimeout(debounceHandle.value);
-    debounceHandle.value = setTimeout(applyFilters, 350);
-};
+const {
+    value: query,
+    applyNow,
+    syncFromServer,
+    normalizedValue,
+} = useDebouncedSearchSync({
+    initialValue: props.filters.q || '',
+    delay: 350,
+    onApply: (nextQuery) => {
+        fetchProducts(nextQuery);
+    },
+});
 
 const dispatchSaveRequest = (productId, target) => {
     const state = saveStates.value[Number(productId)];
@@ -149,18 +166,25 @@ const toggleSaved = (product) => {
     dispatchSaveRequest(product.id, nextTarget);
 };
 
-watch([query, selectedCategory], () => {
-    applyFiltersDebounced();
+watch(selectedCategory, (nextCategory) => {
+    const normalizedCategory = String(nextCategory || 'All');
+    const serverCategory = String(props.filters?.category || 'All');
+
+    if (normalizedCategory === serverCategory && normalizedValue() === String(props.filters?.q || '').trim()) {
+        return;
+    }
+
+    fetchProducts(normalizedValue());
 });
 
 watch(() => props.filters, (nextFilters) => {
-    query.value = nextFilters?.q || '';
+    syncFromServer(nextFilters?.q || '');
     selectedCategory.value = nextFilters?.category || 'All';
 }, { deep: true });
 
-onBeforeUnmount(() => {
-    clearTimeout(debounceHandle.value);
-});
+const applyFilters = () => {
+    applyNow({ force: true });
+};
 </script>
 
 <template>
@@ -190,7 +214,16 @@ onBeforeUnmount(() => {
                 :categories="props.categories"
             />
 
-            <div class="glass-panel overflow-hidden rounded-2xl">
+            <div class="relative glass-panel overflow-hidden rounded-2xl">
+                <div
+                    v-if="isListLoading"
+                    class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-white/60 dark:bg-slate-950/40"
+                >
+                    <span class="rounded-lg bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm dark:bg-slate-900/90 dark:text-slate-200">
+                        Refreshing saved items...
+                    </span>
+                </div>
+
                 <div class="p-4 md:p-6 text-slate-900 dark:text-slate-100">
                     <div class="mb-5 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                         <p class="text-sm font-medium text-slate-600 dark:text-slate-300">Showing {{ normalizedProducts.length }} saved products on this page</p>

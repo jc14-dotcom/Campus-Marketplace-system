@@ -3,7 +3,8 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import UiModal from '@/Components/UI/Modal.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
 
 const props = defineProps({
     products: {
@@ -23,42 +24,60 @@ const props = defineProps({
 const listingCount = computed(() => Number(props.products.total || 0));
 const listingItems = computed(() => props.products.data || []);
 const paginationLinks = computed(() => props.products.links || []);
-const query = ref(props.filters.q || '');
 const selectedStatus = ref(props.filters.status || 'all');
-const debounceHandle = ref(null);
 const soldPendingById = ref({});
 const productToDelete = ref(null);
 const isDeletePending = ref(false);
+const isListLoading = ref(false);
 
-const applyFilters = () => {
+const fetchListings = (nextQuery) => {
+    const normalizedQuery = String(nextQuery || '').trim();
+    const normalizedStatus = String(selectedStatus.value || 'all');
+
+    isListLoading.value = true;
+
     router.get(route('products.mine'), {
-        q: query.value || undefined,
-        status: selectedStatus.value !== 'all' ? selectedStatus.value : undefined,
+        q: normalizedQuery || undefined,
+        status: normalizedStatus !== 'all' ? normalizedStatus : undefined,
     }, {
         preserveState: true,
         preserveScroll: true,
         replace: true,
+        showProgress: false,
         only: ['products', 'filters'],
+        onFinish: () => {
+            isListLoading.value = false;
+        },
     });
 };
 
-const applyFiltersDebounced = () => {
-    clearTimeout(debounceHandle.value);
-    debounceHandle.value = setTimeout(applyFilters, 350);
-};
+const {
+    value: query,
+    syncFromServer,
+    normalizedValue,
+} = useDebouncedSearchSync({
+    initialValue: props.filters.q || '',
+    delay: 350,
+    onApply: (nextQuery) => {
+        fetchListings(nextQuery);
+    },
+});
 
-watch([query, selectedStatus], () => {
-    applyFiltersDebounced();
+watch(selectedStatus, (nextStatus) => {
+    const normalizedStatus = String(nextStatus || 'all');
+    const serverStatus = String(props.filters?.status || 'all');
+
+    if (normalizedStatus === serverStatus && normalizedValue() === String(props.filters?.q || '').trim()) {
+        return;
+    }
+
+    fetchListings(normalizedValue());
 });
 
 watch(() => props.filters, (nextFilters) => {
-    query.value = nextFilters?.q || '';
+    syncFromServer(nextFilters?.q || '');
     selectedStatus.value = nextFilters?.status || 'all';
 }, { deep: true });
-
-onBeforeUnmount(() => {
-    clearTimeout(debounceHandle.value);
-});
 
 const formatPrice = (price, currency = 'PHP') => {
     return new Intl.NumberFormat('en-PH', {
@@ -197,78 +216,90 @@ const deleteProductName = computed(() => String(productToDelete.value?.name || '
                         <option v-for="status in props.statuses" :key="status" :value="status">{{ status }}</option>
                     </select>
                 </div>
+
             </div>
 
-            <div v-if="!listingItems.length" class="glass-panel rounded-2xl p-10 text-center">
-                <p class="text-lg font-semibold text-slate-900 dark:text-slate-100">No listings yet</p>
-                <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Start selling by creating your first product listing.</p>
-                <Link :href="route('products.create')" class="mt-4 inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
-                    Create Product
-                </Link>
-            </div>
-
-            <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <article
-                    v-for="product in listingItems"
-                    :key="product.id"
-                    role="link"
-                    tabindex="0"
-                    class="group glass-panel brand-interactive-shadow cursor-pointer overflow-hidden rounded-2xl transition-all duration-300 hover:-translate-y-1"
-                    @click="openProduct(product)"
-                    @keydown.enter.prevent="openProductFromKeyboard($event, product)"
-                    @keydown.space.prevent="openProductFromKeyboard($event, product)"
+            <div class="relative">
+                <div
+                    v-if="isListLoading"
+                    class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-white/60 dark:bg-slate-950/40"
                 >
-                    <img :src="product.image" :alt="product.name" class="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-105">
-                    <div class="space-y-3 p-4">
-                        <div class="flex items-start justify-between gap-3">
-                            <h3 class="line-clamp-2 text-lg font-semibold text-slate-900 dark:text-slate-100">{{ product.name }}</h3>
-                            <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ product.status }}</span>
-                        </div>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Updated: {{ product.updatedAt || 'N/A' }}</p>
-                        <div class="flex items-center justify-between">
-                            <p class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ formatPrice(product.price, product.currency) }}</p>
-                            <p class="text-xs text-slate-500 dark:text-slate-400">{{ product.category }}</p>
-                        </div>
+                    <span class="rounded-lg bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm dark:bg-slate-900/90 dark:text-slate-200">
+                        Refreshing listings...
+                    </span>
+                </div>
 
-                        <div class="grid grid-cols-3 gap-2 pt-1">
-                            <button
-                                type="button"
-                                class="rounded-lg px-3 py-2 text-sm font-medium transition"
-                                :class="product.status === 'sold'
-                                    ? 'cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                                    : 'bg-amber-500 text-white hover:bg-amber-600'"
-                                :disabled="product.status === 'sold' || isMarkSoldPending(product.id)"
-                                @click.stop="markAsSold(product)"
-                            >
-                                {{ isMarkSoldPending(product.id) ? 'Updating...' : (product.status === 'sold' ? 'Sold' : 'Mark Sold') }}
-                            </button>
-                            <Link :href="product.editUrl" class="rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-medium text-white hover:bg-emerald-700" @click.stop>Edit</Link>
-                            <button type="button" class="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700" @click.stop="openDeleteModal(product)">Delete</button>
-                        </div>
-                    </div>
-                </article>
-            </div>
+                <div v-if="!listingItems.length" class="glass-panel rounded-2xl p-10 text-center">
+                    <p class="text-lg font-semibold text-slate-900 dark:text-slate-100">No listings yet</p>
+                    <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Start selling by creating your first product listing.</p>
+                    <Link :href="route('products.create')" class="mt-4 inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">
+                        Create Product
+                    </Link>
+                </div>
 
-            <div v-if="paginationLinks.length > 3" class="flex flex-wrap items-center gap-2">
-                <template v-for="(link, index) in paginationLinks" :key="`${link.url}-${index}`">
-                    <span
-                        v-if="!link.url"
-                        class="page-indicator page-indicator-muted"
-                        v-html="link.label"
-                    />
-                    <Link
-                        v-else
-                        :href="link.url"
-                        preserve-state
-                        preserve-scroll
-                        :only="['products', 'filters']"
-                        class="page-indicator"
-                        :class="link.active
-                            ? 'page-indicator-active'
-                            : 'page-indicator-idle'"
-                        v-html="link.label"
-                    />
-                </template>
+                <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    <article
+                        v-for="product in listingItems"
+                        :key="product.id"
+                        role="link"
+                        tabindex="0"
+                        class="group glass-panel brand-interactive-shadow cursor-pointer overflow-hidden rounded-2xl transition-all duration-300 hover:-translate-y-1"
+                        @click="openProduct(product)"
+                        @keydown.enter.prevent="openProductFromKeyboard($event, product)"
+                        @keydown.space.prevent="openProductFromKeyboard($event, product)"
+                    >
+                        <img :src="product.image" :alt="product.name" class="h-52 w-full object-cover transition-transform duration-500 group-hover:scale-105">
+                        <div class="space-y-3 p-4">
+                            <div class="flex items-start justify-between gap-3">
+                                <h3 class="line-clamp-2 text-lg font-semibold text-slate-900 dark:text-slate-100">{{ product.name }}</h3>
+                                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ product.status }}</span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Updated: {{ product.updatedAt || 'N/A' }}</p>
+                            <div class="flex items-center justify-between">
+                                <p class="text-xl font-bold text-slate-900 dark:text-slate-100">{{ formatPrice(product.price, product.currency) }}</p>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">{{ product.category }}</p>
+                            </div>
+
+                            <div class="grid grid-cols-3 gap-2 pt-1">
+                                <button
+                                    type="button"
+                                    class="rounded-lg px-3 py-2 text-sm font-medium transition"
+                                    :class="product.status === 'sold'
+                                        ? 'cursor-not-allowed bg-slate-200 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                                        : 'bg-amber-500 text-white hover:bg-amber-600'"
+                                    :disabled="product.status === 'sold' || isMarkSoldPending(product.id)"
+                                    @click.stop="markAsSold(product)"
+                                >
+                                    {{ isMarkSoldPending(product.id) ? 'Updating...' : (product.status === 'sold' ? 'Sold' : 'Mark Sold') }}
+                                </button>
+                                <Link :href="product.editUrl" class="rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-medium text-white hover:bg-emerald-700" @click.stop>Edit</Link>
+                                <button type="button" class="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700" @click.stop="openDeleteModal(product)">Delete</button>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+
+                <div v-if="paginationLinks.length > 3" class="mt-6 flex flex-wrap items-center gap-2">
+                    <template v-for="(link, index) in paginationLinks" :key="`${link.url}-${index}`">
+                        <span
+                            v-if="!link.url"
+                            class="page-indicator page-indicator-muted"
+                            v-html="link.label"
+                        />
+                        <Link
+                            v-else
+                            :href="link.url"
+                            preserve-state
+                            preserve-scroll
+                            :only="['products', 'filters']"
+                            class="page-indicator"
+                            :class="link.active
+                                ? 'page-indicator-active'
+                                : 'page-indicator-idle'"
+                            v-html="link.label"
+                        />
+                    </template>
+                </div>
             </div>
 
             <UiModal

@@ -14,6 +14,22 @@ defineProps({
 
 const page = usePage();
 
+const normalizePathFromUrl = (urlValue) => {
+    const rawUrl = String(urlValue || '').trim();
+    if (rawUrl === '') {
+        return '/';
+    }
+
+    try {
+        const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+        return new URL(rawUrl, base).pathname || '/';
+    } catch {
+        return rawUrl.split('?')[0] || '/';
+    }
+};
+
+const currentPath = computed(() => normalizePathFromUrl(page.url));
+
 const navItems = computed(() => [
     {
         label: 'Home',
@@ -85,8 +101,17 @@ const isMutationVisit = (event) => {
     return method !== 'get';
 };
 
+const isSamePathVisit = (event) => {
+    const visitUrl = event?.detail?.visit?.url;
+    if (!visitUrl) {
+        return false;
+    }
+
+    return normalizePathFromUrl(visitUrl) === currentPath.value;
+};
+
 const beginLoading = (event) => {
-    if (isPartialReloadVisit(event) || isMutationVisit(event)) {
+    if (isPartialReloadVisit(event) || isMutationVisit(event) || isSamePathVisit(event)) {
         return;
     }
 
