@@ -19,6 +19,9 @@ class ProfileTest extends TestCase
             ->get('/profile');
 
         $response->assertOk();
+        $response->assertHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        $response->assertHeader('Pragma', 'no-cache');
+        $response->assertHeader('Expires', '0');
     }
 
     public function test_profile_information_can_be_updated(): void
@@ -73,7 +76,7 @@ class ProfileTest extends TestCase
 
         $response
             ->assertSessionHasNoErrors()
-            ->assertRedirect('/');
+            ->assertRedirect('/login');
 
         $this->assertGuest();
         $this->assertNull($user->fresh());

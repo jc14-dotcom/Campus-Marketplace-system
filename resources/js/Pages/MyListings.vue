@@ -53,6 +53,7 @@ const fetchListings = (nextQuery) => {
 
 const {
     value: query,
+    applyNow,
     syncFromServer,
     normalizedValue,
 } = useDebouncedSearchSync({
@@ -78,6 +79,17 @@ watch(() => props.filters, (nextFilters) => {
     syncFromServer(nextFilters?.q || '');
     selectedStatus.value = nextFilters?.status || 'all';
 }, { deep: true });
+
+const handleSearchFieldSearch = () => {
+    applyNow({ force: true });
+};
+
+const handleSearchFieldInput = (event) => {
+    const nextValue = String(event?.target?.value || '').trim();
+    if (nextValue === '') {
+        handleSearchFieldSearch();
+    }
+};
 
 const formatPrice = (price, currency = 'PHP') => {
     return new Intl.NumberFormat('en-PH', {
@@ -208,6 +220,8 @@ const deleteProductName = computed(() => String(productToDelete.value?.name || '
                         type="search"
                         placeholder="Search your listings"
                         class="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        @input="handleSearchFieldInput"
+                        @search="handleSearchFieldSearch"
                     >
                     <select
                         v-model="selectedStatus"

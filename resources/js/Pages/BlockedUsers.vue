@@ -160,6 +160,17 @@ const runSearch = () => {
     applyNow({ force: true });
 };
 
+const handleSearchFieldSearch = () => {
+    runSearch();
+};
+
+const handleSearchFieldInput = (event) => {
+    const nextValue = String(event?.target?.value || '').trim();
+    if (nextValue === '') {
+        runSearch();
+    }
+};
+
 const clearSearch = () => {
     if (!hasValue.value || isListLoading.value) {
         return;
@@ -257,6 +268,8 @@ const confirmUnblock = () => {
                         autocomplete="off"
                         autocapitalize="off"
                         spellcheck="false"
+                        @input="handleSearchFieldInput"
+                        @search="handleSearchFieldSearch"
                         @keydown.enter.prevent="runSearch"
                     >
 

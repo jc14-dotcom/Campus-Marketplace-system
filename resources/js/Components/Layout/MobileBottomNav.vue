@@ -33,20 +33,20 @@ const isActive = (paths = []) => {
                 </li>
                 <li>
                     <Link
-                        :href="route('saved-items.index')"
-                        class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
-                        :class="isActive(['/saved-items']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
-                    >
-                        <span>Saved</span>
-                    </Link>
-                </li>
-                <li>
-                    <Link
                         :href="route('products.mine')"
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
                         :class="isActive(['/my-listings']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
                     >
                         <span>Listings</span>
+                    </Link>
+                </li>
+                <li>
+                    <Link
+                        :href="route('sellers.index')"
+                        class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
+                        :class="isActive(['/sellers']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
+                    >
+                        <span>Sellers</span>
                     </Link>
                 </li>
                 <li>
@@ -61,11 +61,11 @@ const isActive = (paths = []) => {
                 </li>
                 <li>
                     <Link
-                        :href="route('profile.edit')"
+                        :href="route('products.create')"
                         class="inline-flex w-full flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs font-medium transition"
-                        :class="isActive(['/profile']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
+                        :class="isActive(['/products/create']) ? 'mobile-tab-active' : 'mobile-tab-idle'"
                     >
-                        <span>Profile</span>
+                        <span>Sell</span>
                     </Link>
                 </li>
             </ul>

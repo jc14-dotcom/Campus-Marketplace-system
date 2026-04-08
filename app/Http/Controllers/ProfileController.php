@@ -71,12 +71,13 @@ class ProfileController extends Controller
         $user = $request->user();
 
         Auth::logout();
+        Inertia::clearHistory();
 
         $user->delete();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return Redirect::to('/');
+        return Redirect::route('login');
     }
 }

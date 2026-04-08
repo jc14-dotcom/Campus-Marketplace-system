@@ -64,7 +64,8 @@ const {
     normalizedValue,
 } = useDebouncedSearchSync({
     initialValue: props.filters.q || '',
-    delay: 350,
+    delay: 300,
+    minimumDelay: 0,
     onApply: (nextQuery) => {
         fetchSellerListings(nextQuery);
     },
@@ -83,6 +84,17 @@ watch(selectedStatus, (nextStatus) => {
 
 const submitFilters = () => {
     applyNow({ force: true });
+};
+
+const handleSearchFieldSearch = () => {
+    submitFilters();
+};
+
+const handleSearchFieldInput = (event) => {
+    const nextValue = String(event?.target?.value || '').trim();
+    if (nextValue === '') {
+        submitFilters();
+    }
 };
 
 watch(() => props.filters, (nextFilters) => {
@@ -220,10 +232,7 @@ const buildProductUrl = (productId) => {
 <template>
     <Head :title="`${seller.name} - Seller`" />
 
-    <AuthenticatedLayout>
-        <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-slate-900 dark:text-slate-100">Seller Profile</h2>
-        </template>
+    <AuthenticatedLayout :show-page-header="false">
 
         <section class="mx-auto max-w-7xl space-y-6 p-4 md:p-6 animate-rise">
             <div class="glass-panel relative overflow-hidden rounded-2xl p-5 md:p-6">
@@ -287,6 +296,8 @@ const buildProductUrl = (productId) => {
                         type="search"
                         placeholder="Search seller listings"
                         class="min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                        @input="handleSearchFieldInput"
+                        @search="handleSearchFieldSearch"
                         @keydown.enter.prevent="submitFilters"
                     >
                     <select
@@ -308,12 +319,12 @@ const buildProductUrl = (productId) => {
                     </span>
                 </div>
 
-                <div v-if="!listingItems.length" class="glass-panel rounded-2xl p-10 text-center">
+                <div v-if="!listingItems.length && !isListLoading" class="glass-panel rounded-2xl p-10 text-center">
                     <p class="text-lg font-semibold text-slate-900 dark:text-slate-100">No listings found</p>
                     <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">Try a different search or status filter.</p>
                 </div>
 
-                <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div v-else-if="listingItems.length" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     <article
                         v-for="product in listingItems"
                         :key="product.id"

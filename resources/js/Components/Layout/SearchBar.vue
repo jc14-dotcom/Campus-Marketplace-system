@@ -1,5 +1,5 @@
 ﻿<template>
-    <form class="max-w-5xl mx-auto" @submit.prevent="emit('search', { query: localValue, category: localCategory })">
+    <form class="max-w-5xl mx-auto" @submit.prevent="emitSearch()">
         <div class="glass-panel brand-interactive-shadow rounded-2xl p-2 flex flex-col md:flex-row gap-2">
             <select
                 v-model="localCategory"
@@ -16,7 +16,8 @@
                     type="search"
                     class="focus-ring-brand w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-11 py-3 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     :placeholder="placeholder"
-                    @input="emit('update:modelValue', localValue)"
+                    @input="handleInput"
+                    @search="handleNativeSearch"
                 >
             </div>
 
@@ -54,6 +55,26 @@ const emit = defineEmits(['update:modelValue', 'update:selectedCategory', 'searc
 
 const localValue = ref(props.modelValue);
 const localCategory = ref(props.selectedCategory);
+
+const emitSearch = () => {
+    emit('search', {
+        query: localValue.value,
+        category: localCategory.value,
+    });
+};
+
+const handleInput = () => {
+    emit('update:modelValue', localValue.value);
+
+    if (String(localValue.value || '').trim() === '') {
+        emitSearch();
+    }
+};
+
+const handleNativeSearch = () => {
+    emit('update:modelValue', localValue.value);
+    emitSearch();
+};
 
 watch(() => props.modelValue, (nextValue) => {
     localValue.value = nextValue;
