@@ -4,6 +4,7 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
+import { clearLoggedOutMark } from '@/utils/nativeLogout';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { onMounted, ref } from 'vue';
 
@@ -48,6 +49,7 @@ onMounted(() => {
 
 const submit = () => {
     form.post(route('login'), {
+        onSuccess: () => clearLoggedOutMark(),
         onFinish: () => form.reset('password'),
     });
 };

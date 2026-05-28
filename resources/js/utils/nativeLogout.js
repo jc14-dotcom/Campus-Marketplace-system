@@ -1,27 +1,70 @@
-const readCsrfToken = () => {
-    const tokenElement = document.querySelector('meta[name="csrf-token"]');
-    return tokenElement?.getAttribute('content') || '';
+import { router } from '@inertiajs/vue3';
+
+const LOGOUT_MARKER_KEY = 'marketplace:logged-out';
+
+const GUEST_PATH_PREFIXES = [
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/reset-password',
+];
+
+const isGuestPath = (path) => GUEST_PATH_PREFIXES.some((prefix) => (
+    path === prefix || path.startsWith(`${prefix}/`)
+));
+
+export const markLoggedOut = () => {
+    try {
+        sessionStorage.setItem(LOGOUT_MARKER_KEY, String(Date.now()));
+    } catch {
+        // Ignore storage failures and continue with logout.
+    }
 };
 
-export const submitNativeLogout = (logoutUrl) => {
-    const csrfToken = readCsrfToken();
+export const clearLoggedOutMark = () => {
+    try {
+        sessionStorage.removeItem(LOGOUT_MARKER_KEY);
+    } catch {
+        // Ignore storage failures and continue app flow.
+    }
+};
 
-    if (!logoutUrl || !csrfToken) {
-        window.location.assign('/login');
+export const hasLoggedOutMark = () => {
+    try {
+        return Boolean(sessionStorage.getItem(LOGOUT_MARKER_KEY));
+    } catch {
+        return false;
+    }
+};
+
+export const redirectToLoginIfLoggedOut = () => {
+    if (!hasLoggedOutMark()) {
         return;
     }
 
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = logoutUrl;
-    form.style.display = 'none';
+    const currentPath = window.location.pathname || '/';
+    if (isGuestPath(currentPath)) {
+        return;
+    }
 
-    const csrfField = document.createElement('input');
-    csrfField.type = 'hidden';
-    csrfField.name = '_token';
-    csrfField.value = csrfToken;
+    window.location.replace('/login');
+};
 
-    form.appendChild(csrfField);
-    document.body.appendChild(form);
-    form.submit();
+export const submitNativeLogout = (logoutUrl) => {
+    markLoggedOut();
+
+    if (!logoutUrl) {
+        window.location.replace('/login');
+        return;
+    }
+
+    router.post(logoutUrl, {}, {
+        preserveState: false,
+        preserveScroll: false,
+        replace: true,
+        onFinish: () => {
+            // If history or browser cache restores a protected page, force login.
+            redirectToLoginIfLoggedOut();
+        },
+    });
 };

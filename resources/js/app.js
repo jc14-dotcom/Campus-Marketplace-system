@@ -2,8 +2,9 @@ import '../css/app.css';
 import './bootstrap';
 import './echo';
 import 'flowbite';
+import { clearLoggedOutMark, redirectToLoginIfLoggedOut } from '@/utils/nativeLogout';
 
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router as inertiaRouter } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createApp, h } from 'vue';
 import { ZiggyVue } from '../../vendor/tightenco/ziggy';
@@ -33,7 +34,50 @@ const initializeBrandTheme = () => {
     return setBrandTheme(savedTheme ?? 'logo', true);
 };
 
+const getInitialPageProps = () => {
+    const appRoot = document.getElementById('app');
+    const rawPage = appRoot?.dataset?.page;
+
+    if (!rawPage) {
+        return {};
+    }
+
+    try {
+        return JSON.parse(rawPage)?.props ?? {};
+    } catch {
+        return {};
+    }
+};
+
+const initializeLogoutBackGuard = () => {
+    const enforceLoggedOutRedirect = () => {
+        redirectToLoginIfLoggedOut();
+    };
+
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            enforceLoggedOutRedirect();
+        }
+    });
+
+    window.addEventListener('popstate', enforceLoggedOutRedirect);
+
+    const initialProps = getInitialPageProps();
+    if (initialProps?.auth?.user) {
+        clearLoggedOutMark();
+    }
+
+    inertiaRouter.on('success', (event) => {
+        if (event.detail.page?.props?.auth?.user) {
+            clearLoggedOutMark();
+        }
+    });
+
+    enforceLoggedOutRedirect();
+};
+
 initializeBrandTheme();
+initializeLogoutBackGuard();
 
 window.__marketplaceTheme = {
     options: allowedBrandThemes,
