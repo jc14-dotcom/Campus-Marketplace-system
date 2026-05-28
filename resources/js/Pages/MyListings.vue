@@ -198,7 +198,7 @@ const deleteProductName = computed(() => String(productToDelete.value?.name || '
 
     <AuthenticatedLayout :show-page-header="false">
 
-        <section class="mx-auto max-w-[92rem] space-y-6 p-4 md:p-6 animate-rise">
+        <section class="space-y-6 p-4 md:p-6 animate-rise">
             <div class="glass-panel relative overflow-hidden rounded-2xl p-5 md:p-6">
                 <div class="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-emerald-200/35 blur-2xl" />
                 <div class="absolute -left-8 -bottom-10 h-28 w-28 rounded-full bg-amber-200/30 blur-2xl" />
@@ -251,7 +251,7 @@ const deleteProductName = computed(() => String(productToDelete.value?.name || '
                     </Link>
                 </div>
 
-                <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div v-else class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                     <article
                         v-for="product in listingItems"
                         :key="product.id"

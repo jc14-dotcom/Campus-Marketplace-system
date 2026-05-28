@@ -53,6 +53,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'savedCount' => $user ? $user->wishlists()->count() : 0,
             'unreadMessagesCount' => $unreadMessagesCount,
+            'unreadNotificationsCount' => $user ? $user->unreadNotifications()->count() : 0,
             'flash' => [
                 'success' => $request->session()->get('success'),
                 'error' => $request->session()->get('error'),

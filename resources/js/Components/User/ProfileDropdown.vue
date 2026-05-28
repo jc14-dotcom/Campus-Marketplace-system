@@ -98,13 +98,13 @@ onUnmounted(() => {
     <div ref="root" class="relative">
         <button
             type="button"
-            class="inline-flex items-center rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            class="inline-flex items-center rounded-xl p-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+            title="Account menu"
             @click="toggle"
         >
             <span class="sr-only">Open user menu</span>
-            <img class="me-2 h-8 w-8 rounded-full object-cover" :src="user.avatar_url || '/images/avatar-default.svg'" alt="User avatar">
-            <span class="hidden sm:inline">{{ user.name || 'Account' }}</span>
-            <svg class="ms-2 h-4 w-4" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 9-7 7-7-7"/></svg>
+            <img class="h-8 w-8 rounded-full object-cover" :src="user.avatar_url || '/images/avatar-default.svg'" alt="User avatar">
+            <svg class="ms-1 h-3.5 w-3.5 text-slate-400" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m19 9-7 7-7-7"/></svg>
         </button>
 
         <div

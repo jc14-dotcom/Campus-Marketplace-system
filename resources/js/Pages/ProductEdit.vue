@@ -103,7 +103,7 @@ const submit = () => {
     <Head title="Edit Product" />
 
     <AuthenticatedLayout :show-page-header="false">
-        <section class="mx-auto mt-6 max-w-[92rem] space-y-6 px-4 pb-12 sm:px-6 lg:px-8 animate-rise">
+        <section class="mt-6 space-y-6 px-4 pb-12 sm:px-6 lg:px-8 animate-rise">
             <div class="glass-panel relative overflow-hidden rounded-2xl p-5 md:p-6">
                 <div class="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-emerald-200/35 blur-2xl" />
                 <div class="absolute -left-8 -bottom-10 h-28 w-28 rounded-full bg-amber-200/30 blur-2xl" />

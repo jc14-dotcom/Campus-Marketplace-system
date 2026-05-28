@@ -6,6 +6,7 @@ use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Models\Category;
 use App\Models\Product;
+use App\Notifications\NewSellerProductNotification;
 use App\Services\SellerService;
 use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
@@ -108,6 +109,11 @@ class ProductController extends Controller
         if ($request->hasFile('images')) {
             $this->saveImages($product, $request->file('images', []));
         }
+
+        $seller = $request->user();
+        $seller->followers()->each(function ($follower) use ($seller, $product) {
+            $follower->notify(new NewSellerProductNotification($seller, $product));
+        });
 
         return redirect()
             ->route('product.show', $product)

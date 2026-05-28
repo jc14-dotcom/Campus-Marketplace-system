@@ -15,15 +15,16 @@ defineProps({
     },
 });
 
-const user = usePage().props.auth.user;
+const page = usePage();
+const user = computed(() => page.props.auth.user);
 const avatarInput = ref(null);
 const avatarPreview = ref(null);
 
-const avatarUrl = computed(() => avatarPreview.value || user.avatar_url || '/images/avatar-default.svg');
+const avatarUrl = computed(() => avatarPreview.value || user.value.avatar_url || '/images/avatar-default.svg');
 
 const form = useForm({
-    name: user.name,
-    email: user.email,
+    name: user.value.name,
+    email: user.value.email,
     avatar: null,
     remove_avatar: false,
 });
@@ -97,9 +98,10 @@ const submit = () => {
             preserveState: true,
             preserveScroll: true,
             onSuccess: () => {
-                if (!form.avatar) {
-                    avatarPreview.value = null;
-                }
+                form.avatar = null;
+                form.remove_avatar = false;
+                avatarPreview.value = null;
+                if (avatarInput.value) avatarInput.value.value = '';
 
                 window.dispatchEvent(new CustomEvent('app:toast', {
                     detail: {
@@ -178,7 +180,6 @@ const submit = () => {
                     class="mt-1 block w-full"
                     v-model="form.name"
                     required
-                    autofocus
                     autocomplete="name"
                 />
 

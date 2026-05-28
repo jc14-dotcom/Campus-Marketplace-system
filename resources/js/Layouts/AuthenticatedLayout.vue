@@ -71,6 +71,7 @@ const navItems = computed(() => [
 
 const savedCount = computed(() => Number(page.props.savedCount ?? 0));
 const unreadMessagesCount = ref(Number(page.props.unreadMessagesCount ?? 0));
+const unreadNotificationsCount = ref(Number(page.props.unreadNotificationsCount ?? 0));
 const pageComponent = computed(() => String(page.component || ''));
 const isMarketplaceLikeSkeleton = computed(() => (
     pageComponent.value === 'Marketplace'
@@ -161,6 +162,10 @@ watch(() => page.props.unreadMessagesCount, (nextValue) => {
     publishUnreadCount(next);
 });
 
+watch(() => page.props.unreadNotificationsCount, (nextValue) => {
+    unreadNotificationsCount.value = Number(nextValue ?? 0);
+});
+
 const publishOnlineUsers = (users) => {
     const userIds = Array.isArray(users)
         ? users.map((user) => Number(user?.id || 0)).filter((id) => id > 0)
@@ -228,6 +233,25 @@ onMounted(() => {
     window.Echo.private(`App.Models.User.${userId}`)
         .listen('.unread-messages.updated', (payload) => {
             publishUnreadCount(Number(payload?.count ?? 0));
+        })
+        .notification((notification) => {
+            unreadNotificationsCount.value += 1;
+            window.dispatchEvent(new CustomEvent('app:notification-received', {
+                detail: {
+                    id: notification.id,
+                    type: notification.type ?? 'notification',
+                    actor_id: notification.actor_id ?? null,
+                    actor_name: notification.actor_name ?? '',
+                    actor_avatar: notification.actor_avatar ?? '/images/avatar-default.svg',
+                    message: notification.message ?? '',
+                    url: notification.url ?? null,
+                    product_id: notification.product_id ?? null,
+                    product_title: notification.product_title ?? null,
+                    conversation_id: notification.conversation_id ?? null,
+                    read_at: null,
+                    created_at: new Date().toISOString(),
+                },
+            }));
         });
 });
 
@@ -245,7 +269,7 @@ onBeforeUnmount(() => {
 <template>
     <div>
         <div class="min-h-screen bg-gray-100 dark:bg-slate-950">
-            <Navbar :nav-items="navItems" :saved-count="savedCount" :unread-messages-count="unreadMessagesCount" />
+            <Navbar :nav-items="navItems" :saved-count="savedCount" :unread-messages-count="unreadMessagesCount" :unread-notifications-count="unreadNotificationsCount" />
             <ToastNotifications />
 
             <!-- Page Heading -->
@@ -253,14 +277,14 @@ onBeforeUnmount(() => {
                 class="bg-white dark:bg-slate-900 shadow"
                 v-if="showPageHeader && $slots.header"
             >
-                <div class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+                <div class="px-4 py-6 sm:px-6 lg:px-8">
                     <slot name="header" />
                 </div>
             </header>
 
             <!-- Page Content -->
             <main class="pb-24 md:pb-0">
-                <div v-if="isPageLoading" class="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
+                <div v-if="isPageLoading" class="space-y-6 p-4 md:p-6">
                     <template v-if="isMarketplaceLikeSkeleton">
                         <div class="animate-pulse rounded-2xl bg-slate-200/80 p-6 dark:bg-slate-800/80">
                             <div class="h-6 w-48 rounded bg-slate-300 dark:bg-slate-700" />
@@ -268,7 +292,7 @@ onBeforeUnmount(() => {
                             <div class="mt-2 h-4 w-5/6 rounded bg-slate-300 dark:bg-slate-700" />
                         </div>
 
-                        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
                             <div v-for="item in 6" :key="item" class="animate-pulse rounded-2xl bg-slate-200/80 p-4 dark:bg-slate-800/80">
                                 <div class="h-40 w-full rounded-xl bg-slate-300 dark:bg-slate-700" />
                                 <div class="mt-4 h-4 w-3/4 rounded bg-slate-300 dark:bg-slate-700" />

@@ -1,6 +1,6 @@
 <template>
 	<div>
-		<div v-if="loading" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+		<div v-if="loading" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 			<div v-for="item in 4" :key="item" class="h-72 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 animate-pulse" />
 		</div>
 
@@ -13,7 +13,7 @@
 			<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Try a different category or search keyword.</p>
 		</div>
 
-		<div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+		<div v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
 			<ProductCard
 				v-for="product in products"
 				:key="product.id"

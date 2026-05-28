@@ -1,6 +1,6 @@
 ﻿<template>
     <footer class="mt-10">
-        <div class="glass-panel rounded-2xl w-full max-w-[92rem] mx-auto p-6 md:p-8">
+        <div class="glass-panel rounded-2xl w-full p-6 md:p-8">
             <div class="grid gap-8 lg:grid-cols-[1.5fr_repeat(3,minmax(0,1fr))]">
                 <div class="space-y-4">
                     <component :is="resolveLinkComponent(brandUrl)" :href="brandUrl" class="inline-flex items-center space-x-3 rtl:space-x-reverse">

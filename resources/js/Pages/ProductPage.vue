@@ -259,7 +259,7 @@ const toggleSaved = () => {
 
 	<AuthenticatedLayout :show-page-header="false">
 
-		<section class="mx-auto max-w-[92rem] p-4 md:p-6 space-y-6 animate-rise">
+		<section class="p-4 md:p-6 space-y-6 animate-rise">
 			<div class="grid gap-4 lg:grid-cols-[1fr_320px]">
 				<ProductInfo :product="product">
 					<template v-if="props.canEdit" #topActions>

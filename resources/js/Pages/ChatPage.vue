@@ -1299,7 +1299,7 @@ const handlePanelAction = ({ action, conversationId, conversation }) => {
 
 	<AuthenticatedLayout :show-page-header="false">
 
-		<section class="mx-auto max-w-[92rem] p-4 md:p-6 space-y-4 animate-rise">
+		<section class="p-4 md:p-6 space-y-4 animate-rise">
 			<div class="glass-panel rounded-2xl p-5">
 				<div class="flex flex-wrap items-center justify-between gap-3">
 					<p class="text-sm text-slate-600 dark:text-slate-300">Talk to sellers, negotiate offers, and manage your conversations in one inbox.</p>

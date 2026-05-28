@@ -70,6 +70,14 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
+        // Delete avatar from storage
+        if ($user->avatar_path) {
+            Storage::disk('public')->delete($user->avatar_path);
+        }
+
+        // Delete notifications (no FK cascade — uses polymorphic morph)
+        $user->notifications()->delete();
+
         Auth::logout();
         Inertia::clearHistory();
 

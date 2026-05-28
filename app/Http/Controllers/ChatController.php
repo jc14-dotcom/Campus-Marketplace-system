@@ -14,6 +14,7 @@ use App\Models\MessageReaction;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\UserBlock;
+use App\Notifications\ProductInquiryNotification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -111,6 +112,7 @@ class ChatController extends Controller
                 if ($readIds !== []) {
                     $this->broadcastSafely(fn () => broadcast(new MessagesRead($conversation, $readIds, (int) $user->id))->toOthers());
                 }
+                $this->markChatNotificationsRead($conversation, $user);
 
                 $batch = $this->loadConversationMessagesBatch($conversation, null, self::INITIAL_MESSAGES_LIMIT);
                 $messages = $batch['messages'];
@@ -192,6 +194,7 @@ class ChatController extends Controller
                 $this->broadcastSafely(fn () => broadcast(new MessagesRead($conversation, $readIds, $userId))->toOthers());
                 $this->broadcastUnreadCount($userId);
             }
+            $this->markChatNotificationsRead($conversation, $request->user());
         }
 
         $batch = $this->loadConversationMessagesBatch($conversation, $beforeMessageId, self::INITIAL_MESSAGES_LIMIT);
@@ -331,6 +334,11 @@ class ChatController extends Controller
                 'participant_low_id' => $participantLowId,
                 'participant_high_id' => $participantHighId,
             ]);
+
+            $seller = User::query()->find($sellerId);
+            if ($seller) {
+                $seller->notify(new ProductInquiryNotification($user, $conversation, $product));
+            }
         }
 
         $query = ['conversation' => (int) $conversation->id];
@@ -556,11 +564,27 @@ class ChatController extends Controller
         }
 
         $this->broadcastUnreadCount($userId);
+        $this->markChatNotificationsRead($conversation, $request->user());
 
         return response()->json([
             'conversationId' => (int) $conversation->id,
             'readMessageIds' => $readIds,
         ]);
+    }
+
+    private function markChatNotificationsRead(Conversation $conversation, User $user): void
+    {
+        $conversationId = (int) $conversation->id;
+
+        $user->unreadNotifications()
+            ->where('type', ProductInquiryNotification::class)
+            ->get()
+            ->each(function ($notification) use ($conversationId) {
+                $data = $notification->data;
+                if (isset($data['conversation_id']) && (int) $data['conversation_id'] === $conversationId) {
+                    $notification->markAsRead();
+                }
+            });
     }
 
     private function buildBlockedUsersPage(int $userId, string $search)

@@ -220,7 +220,7 @@ const toggleSaved = (product) => {
     <AuthenticatedLayout :show-page-header="false">
 
         <div class="pb-12 animate-rise">
-            <div class="mx-auto mt-6 max-w-[92rem] space-y-6 px-4 sm:px-6 lg:px-8">
+            <div class="mt-6 space-y-6 px-4 sm:px-6 lg:px-8">
                 <section class="glass-panel rounded-3xl p-5 md:p-8 overflow-hidden relative">
                     <div class="absolute -right-10 -top-10 h-36 w-36 rounded-full bg-emerald-200/40 blur-2xl" />
                     <div class="absolute -left-10 -bottom-10 h-32 w-32 rounded-full bg-amber-200/35 blur-2xl" />

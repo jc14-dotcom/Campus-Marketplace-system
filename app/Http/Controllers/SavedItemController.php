@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Notifications\ProductSavedNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -67,9 +68,16 @@ class SavedItemController extends Controller
 
     public function store(Product $product): RedirectResponse
     {
+        $wasCreated = Auth::user()->wishlists()->where('product_id', $product->id)->doesntExist();
+
         Auth::user()->wishlists()->firstOrCreate([
             'product_id' => $product->id,
         ]);
+
+        if ($wasCreated && $product->user_id !== Auth::id()) {
+            $product->load('user:id,name,avatar_path');
+            $product->user?->notify(new ProductSavedNotification(Auth::user(), $product));
+        }
 
         return back();
     }

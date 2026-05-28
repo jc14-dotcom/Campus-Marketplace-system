@@ -1,7 +1,7 @@
 ﻿<template>
     <nav class="sticky top-0 z-50 antialiased">
         <div class="glass-panel relative z-50 border-x-0 border-t-0">
-            <div class="relative max-w-screen-xl px-4 mx-auto py-3">
+            <div class="relative px-4 sm:px-6 lg:px-8 py-3">
             <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 md:gap-8">
                     <Link :href="brandUrl" class="shrink-0 flex items-center gap-3">
@@ -46,28 +46,30 @@
 
                     <Link
                         :href="route('chat.index')"
-                        class="hidden sm:inline-flex items-center rounded-xl justify-center px-3 py-2.5 text-sm font-medium leading-none text-slate-700 transition dark:text-slate-200 nav-tab brand-interactive-shadow"
+                        class="relative hidden sm:inline-flex items-center rounded-xl justify-center p-2.5 text-sm font-medium leading-none text-slate-700 transition dark:text-slate-200 nav-tab brand-interactive-shadow"
                         :class="isQuickNavActive(['/chat']) ? 'nav-tab-active' : 'nav-tab-idle'"
+                        title="Messages"
                     >
                         <span class="sr-only">Messages</span>
-                        <svg class="w-5 h-5 lg:me-1" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                        <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h8m-8 4h5m7-2c0 3.866-3.582 7-8 7a8.841 8.841 0 0 1-4.083-.98L4 19l1.395-3.72C4.512 14.042 4 12.574 4 11c0-3.866 3.582-7 8-7s8 3.134 8 7Z"/>
                         </svg>
-                        <span class="hidden sm:flex">Messages</span>
-                        <span v-if="props.unreadMessagesCount > 0" class="ms-2 rounded-full bg-rose-500 px-2 py-0.5 text-xs font-semibold text-white">{{ unreadBadgeLabel }}</span>
+                        <span v-if="props.unreadMessagesCount > 0" class="absolute -top-1 -right-1 flex min-w-[1.1rem] h-[1.1rem] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:ring-slate-900">{{ unreadBadgeLabel }}</span>
                     </Link>
+
+                    <NotificationDropdown :unread-count="props.unreadNotificationsCount" />
 
                     <Link
                         :href="route('saved-items.index')"
-                        class="hidden sm:inline-flex items-center rounded-xl justify-center px-3 py-2.5 text-sm font-medium leading-none text-slate-700 transition dark:text-slate-200 nav-tab brand-interactive-shadow"
+                        class="relative hidden sm:inline-flex items-center rounded-xl justify-center p-2.5 text-sm font-medium leading-none text-slate-700 transition dark:text-slate-200 nav-tab brand-interactive-shadow"
                         :class="isQuickNavActive(['/saved-items']) ? 'nav-tab-active' : 'nav-tab-idle'"
+                        title="Saved items"
                     >
                         <span class="sr-only">Saved items</span>
-                        <svg class="w-5 h-5 lg:me-1" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24">
+                        <svg class="w-5 h-5" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" viewBox="0 0 24 24">
                             <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m12 17.27-4.15 2.35 1.1-4.72L5.1 11.24l4.89-.42L12 6.3l2.01 4.52 4.89.42-3.85 3.66 1.1 4.72L12 17.27Z"/>
                         </svg>
-                        <span class="hidden sm:flex">Saved</span>
-                        <span v-if="savedCount > 0" class="ms-2 rounded-full bg-amber-500 px-2 py-0.5 text-xs font-semibold text-white">{{ savedCount }}</span>
+                        <span v-if="savedCount > 0" class="absolute -top-1 -right-1 flex min-w-[1.1rem] h-[1.1rem] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:ring-slate-900">{{ savedCount }}</span>
                     </Link>
 
                     <div class="block">
@@ -149,6 +151,7 @@
 
 <script setup>
 import ProfileDropdown from '@/Components/User/ProfileDropdown.vue';
+import NotificationDropdown from '@/Components/Layout/NotificationDropdown.vue';
 import { Link, usePage } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -178,6 +181,10 @@ const props = defineProps({
         default: 0,
     },
     unreadMessagesCount: {
+        type: Number,
+        default: 0,
+    },
+    unreadNotificationsCount: {
         type: Number,
         default: 0,
     },

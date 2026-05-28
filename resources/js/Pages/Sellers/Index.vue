@@ -157,7 +157,7 @@ const openSellerProfile = (seller) => {
 
     <AuthenticatedLayout :show-page-header="false">
 
-        <section class="mx-auto max-w-[92rem] space-y-6 p-4 md:p-6 animate-rise">
+        <section class="space-y-6 p-4 md:p-6 animate-rise">
             <div class="glass-panel relative overflow-hidden rounded-2xl p-5 md:p-6">
                 <div class="absolute -right-10 -top-10 h-32 w-32 rounded-full bg-emerald-200/35 blur-2xl" />
                 <div class="absolute -left-8 -bottom-10 h-28 w-28 rounded-full bg-amber-200/30 blur-2xl" />
@@ -253,7 +253,7 @@ const openSellerProfile = (seller) => {
                         </article>
                     </div>
 
-                    <div class="hidden gap-4 sm:grid sm:grid-cols-2 xl:grid-cols-3">
+                    <div class="hidden gap-4 sm:grid sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                         <article v-for="seller in items" :key="seller.id" class="glass-panel brand-interactive-shadow rounded-2xl p-5 transition-all duration-300 hover:-translate-y-1">
                             <div class="flex items-center gap-3">
                                 <img :src="seller.avatar" :alt="seller.name" class="h-14 w-14 rounded-full object-cover ring-2 ring-emerald-300/50" loading="lazy" decoding="async">
