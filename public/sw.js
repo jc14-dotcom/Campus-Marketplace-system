@@ -1,9 +1,9 @@
-const CACHE_NAME = 'campus-marketplace-v2';
+const CACHE_NAME = 'campus-cart-v2';
 const APP_SHELL = [
     '/',
     '/manifest.webmanifest',
-    '/icons/pwa-192x192.png?v=2',
-    '/icons/pwa-512x512.png?v=2',
+    '/icons/Campus-Cart-Logo.png',
+    '/images/campus-cart-logo.svg',
 ];
 
 self.addEventListener('install', (event) => {

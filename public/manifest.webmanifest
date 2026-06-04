@@ -1,7 +1,7 @@
 {
-  "name": "Campus Marketplace",
-  "short_name": "Marketplace",
-  "description": "Campus Marketplace - curated listings for campus buyers and sellers.",
+  "name": "Campus Cart",
+  "short_name": "Campus Cart",
+  "description": "Campus Cart - curated marketplace for campus buyers and sellers.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -10,16 +10,40 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icons/pwa-192x192.png?v=2",
+      "src": "/icons/campus-cart-logo-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/pwa-512x512.png?v=2",
+      "src": "/icons/campus-cart-logo-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icons/campus-cart-logo-384x384.png",
+      "sizes": "384x384",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/campus-cart-logo-256x256.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/campus-cart-logo-128x128.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/campus-cart-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }
