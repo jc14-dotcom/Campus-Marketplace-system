@@ -234,6 +234,29 @@
 			</div>
 
 			<div class="mt-5 space-y-2 border-t border-slate-700 pt-4">
+				<div
+					v-if="activeConversation?.rating?.canRateSeller"
+					class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-3"
+				>
+					<p class="text-sm font-semibold text-amber-200">You can now rate this seller.</p>
+					<button
+						type="button"
+						class="mt-2 inline-flex items-center rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-slate-900 transition hover:bg-amber-400"
+						@click="emitPanelAction('rate-seller')"
+					>
+						Rate seller
+					</button>
+				</div>
+
+				<div
+					v-else-if="activeConversation?.rating?.alreadyRated"
+					class="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-3"
+				>
+					<p class="text-sm font-semibold text-emerald-200">
+						You already rated this seller {{ '★'.repeat(Number(activeConversation?.rating?.userRating?.rating || 0)) }}
+					</p>
+				</div>
+
 				<button
 					v-if="activeConversation?.blockedByMe"
 					type="button"

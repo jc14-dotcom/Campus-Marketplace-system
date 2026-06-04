@@ -37,6 +37,10 @@ class MarketplaceController extends Controller
             ->with([
                 'category:id,name',
                 'images:id,product_id,image_path,sort_order',
+                'user' => fn ($query) => $query
+                    ->select(['id', 'name', 'avatar_path'])
+                    ->withCount('reviewsReceived as reviews_count')
+                    ->withAvg('reviewsReceived as average_rating', 'rating'),
             ])
             ->withExists([
                 'wishlists as is_saved' => fn ($query) => $query->where('user_id', $currentUserId),
@@ -69,6 +73,14 @@ class MarketplaceController extends Controller
                     'image' => $image ? Storage::url($image->image_path) : '/images/product-placeholder.svg',
                     'isSaved' => (bool) ($product->is_saved ?? false),
                     'url' => route('product.show', $product),
+                    'seller' => [
+                        'id' => (int) ($product->user?->id ?? 0),
+                        'name' => (string) ($product->user?->name ?? 'Seller'),
+                        'avatar' => (string) ($product->user?->avatar_url ?? '/images/avatar-default.svg'),
+                        'profileUrl' => $product->user ? route('sellers.show', $product->user) : '',
+                        'averageRating' => round((float) ($product->user?->average_rating ?? 0), 2),
+                        'reviewsCount' => (int) ($product->user?->reviews_count ?? 0),
+                    ],
                 ];
             });
 

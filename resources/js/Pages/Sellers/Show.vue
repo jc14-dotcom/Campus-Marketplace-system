@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import BoostListingModal from '@/Components/Product/BoostListingModal.vue';
+import StarRating from '@/Components/Shared/StarRating.vue';
 import { normalizeSeller } from '@/types/contracts';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
@@ -332,6 +333,7 @@ const buildProductUrl = (productId) => {
                             <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-700">Seller</p>
                             <h1 class="mt-1 text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ seller.name }}</h1>
                             <p class="text-sm text-slate-600 dark:text-slate-300">{{ seller.followersCount }} followers • {{ seller.productsCount }} active listings</p>
+                            <StarRating class="mt-1" :rating="Number(seller.averageRating || 0)" :count="Number(seller.reviewsCount || 0)" size="sm" />
                         </div>
                     </div>
 

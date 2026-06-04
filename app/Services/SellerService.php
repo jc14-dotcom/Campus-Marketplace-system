@@ -45,7 +45,9 @@ class SellerService
                 'followerLinks as followers_count',
                 'products as products_count',
                 'products as available_products_count' => fn ($query) => $query->where('status', 'available'),
+                'reviewsReceived as reviews_count',
             ])
+            ->withAvg('reviewsReceived as average_rating', 'rating')
             ->withExists([
                 'followerLinks as is_followed' => fn ($query) => $query->where('follower_id', $viewerId),
             ])
@@ -70,6 +72,8 @@ class SellerService
                 'isFollowing' => (bool) ($seller->is_followed ?? false),
                 'followersCount' => (int) ($seller->followers_count ?? 0),
                 'productsCount' => (int) ($seller->available_products_count ?? 0),
+                'averageRating' => round((float) ($seller->average_rating ?? 0), 2),
+                'reviewsCount' => (int) ($seller->reviews_count ?? 0),
                 'profileUrl' => route('sellers.show', $seller),
                 'canFollow' => !$blockedByMe && !$blockedBySeller,
                 'canMessage' => !$blockedByMe && !$blockedBySeller && $latestProductId > 0,
@@ -116,7 +120,9 @@ class SellerService
             'followerLinks as followers_count',
             'products as products_count',
             'products as available_products_count' => fn ($query) => $query->where('status', 'available'),
+            'reviewsReceived as reviews_count',
         ]);
+        $seller->loadAvg('reviewsReceived as average_rating', 'rating');
 
         $isFollowing = $viewer->isFollowingUser($sellerId);
 
@@ -165,6 +171,8 @@ class SellerService
                 'isFollowing' => $isFollowing,
                 'followersCount' => (int) ($seller->followers_count ?? 0),
                 'productsCount' => (int) ($seller->available_products_count ?? 0),
+                'averageRating' => round((float) ($seller->average_rating ?? 0), 2),
+                'reviewsCount' => (int) ($seller->reviews_count ?? 0),
                 'profileUrl' => route('sellers.show', $seller),
                 'isOwnProfile' => $viewerId === $sellerId,
                 'canFollow' => $viewerId !== $sellerId && !$blockedByMe && !$blockedBySeller,
@@ -207,6 +215,14 @@ class SellerService
             ? (int) $seller->available_products_count
             : $seller->products()->where('status', 'available')->count();
 
+        $reviewsCount = isset($seller->reviews_count)
+            ? (int) $seller->reviews_count
+            : $seller->reviewsReceived()->count();
+
+        $averageRating = isset($seller->average_rating)
+            ? round((float) $seller->average_rating, 2)
+            : round((float) $seller->reviewsReceived()->avg('rating'), 2);
+
         $blockedByMe = UserBlock::query()
             ->where('blocker_id', $viewerId)
             ->where('blocked_id', $sellerId)
@@ -227,6 +243,8 @@ class SellerService
             'isFollowing' => $viewer->isFollowingUser($sellerId),
             'followersCount' => $followersCount,
             'productsCount' => $productsCount,
+            'averageRating' => $averageRating,
+            'reviewsCount' => $reviewsCount,
             'profileUrl' => route('sellers.show', $seller),
             'isOwnProfile' => $viewerId === $sellerId,
             'canFollow' => $viewerId !== $sellerId && !$blockedByMe && !$blockedBySeller,

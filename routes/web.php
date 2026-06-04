@@ -6,6 +6,7 @@ use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SavedItemController;
 use App\Http\Controllers\SellerController;
 use Illuminate\Support\Facades\Auth;
@@ -47,6 +48,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/chat/conversations/{conversation}/read', [ChatController::class, 'markConversationRead'])->name('chat.conversations.read');
     Route::get('/chat/conversations/{conversation}/summary', [ChatController::class, 'conversationSummary'])->name('chat.conversations.summary');
     Route::get('/chat/conversations/{conversation}/messages', [ChatController::class, 'conversationMessages'])->name('chat.conversations.messages');
+    Route::post('/chat/conversations/{conversation}/rate-seller', [ReviewController::class, 'store'])->name('chat.conversations.rate-seller');
     Route::delete('/chat/conversations/{conversation}', [ChatController::class, 'destroyConversation'])->name('chat.conversations.destroy');
 
     Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send');

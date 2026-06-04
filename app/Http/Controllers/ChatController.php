@@ -12,6 +12,7 @@ use App\Models\Message;
 use App\Models\MessageAttachment;
 use App\Models\MessageReaction;
 use App\Models\Product;
+use App\Models\Review;
 use App\Models\User;
 use App\Models\UserBlock;
 use App\Notifications\ProductInquiryNotification;
@@ -43,20 +44,15 @@ class ChatController extends Controller
                 $query->where('buyer_id', $user->id)
                     ->orWhere('seller_id', $user->id);
             })
-            ->with([
-                'product:id,title',
-                'buyer:id,name,avatar_path',
-                'seller:id,name,avatar_path',
-                'messages' => fn ($query) => $query
-                    ->with($this->messageQueryRelations())
-                    ->latest()
-                    ->limit(1),
-            ])
+            ->with($this->conversationSummaryRelations())
             ->withCount([
                 'messages as unread_count' => fn ($query) => $query
                     ->where('is_read', false)
                     ->where('sender_id', '!=', (int) $user->id),
+                'messages',
             ])
+            ->withMin('messages as first_message_at', 'created_at')
+            ->withMax('messages as latest_message_at', 'created_at')
             ->withMax('messages', 'created_at')
             ->orderByDesc('messages_max_created_at')
             ->orderByDesc('updated_at')
@@ -89,6 +85,8 @@ class ChatController extends Controller
         if ($selectedConversationId > 0 && !$conversations->contains(fn (Conversation $conversation) => (int) $conversation->id === $selectedConversationId)) {
             $selectedConversationId = 0;
         }
+
+        $reviewsBySellerId = $this->reviewsBySellerLookup($conversations, (int) $user->id);
 
         if ($selectedConversationId === 0 && $conversations->isNotEmpty()) {
             $selectedConversationId = (int) $conversations->first()->id;
@@ -169,7 +167,8 @@ class ChatController extends Controller
                 $blockedMeIds,
                 $initialMessagesByConversation,
                 $hasMoreMessagesByConversation,
-                $oldestLoadedMessageIdsByConversation
+                $oldestLoadedMessageIdsByConversation,
+                $reviewsBySellerId
             ),
         ]);
     }
@@ -213,19 +212,14 @@ class ChatController extends Controller
 
         $userId = (int) $request->user()->id;
 
-        $conversation->load([
-            'product:id,title',
-            'buyer:id,name,avatar_path',
-            'seller:id,name,avatar_path',
-            'messages' => fn ($query) => $query
-                ->with($this->messageQueryRelations())
-                ->latest()
-                ->limit(1),
-        ])->loadCount([
+        $conversation->load($this->conversationSummaryRelations())->loadCount([
             'messages as unread_count' => fn ($query) => $query
                 ->where('is_read', false)
                 ->where('sender_id', '!=', $userId),
-        ]);
+            'messages',
+        ])->loadMin('messages as first_message_at', 'created_at')
+            ->loadMax('messages as latest_message_at', 'created_at')
+            ->loadMax('messages', 'created_at');
 
         $partnerId = (int) $conversation->buyer_id === $userId
             ? (int) $conversation->seller_id
@@ -245,11 +239,17 @@ class ChatController extends Controller
             ? [$partnerId]
             : [];
 
+        $reviewsBySellerId = $this->reviewsBySellerLookup(collect([$conversation]), $userId);
+
         $conversationPayload = $this->transformConversations(
             collect([$conversation]),
             $userId,
             $blockedByMeIds,
-            $blockedMeIds
+            $blockedMeIds,
+            [],
+            [],
+            [],
+            $reviewsBySellerId
         );
 
         return response()->json([
@@ -839,7 +839,8 @@ class ChatController extends Controller
         array $blockedMeIds = [],
         array $loadedMessagesByConversation = [],
         array $hasMoreMessagesByConversation = [],
-        array $oldestLoadedMessageIdsByConversation = []
+        array $oldestLoadedMessageIdsByConversation = [],
+        array $reviewsBySellerId = []
     ): array
     {
         $blockedByMeLookup = array_flip(array_map('intval', $blockedByMeIds));
@@ -851,11 +852,17 @@ class ChatController extends Controller
             $blockedMeLookup,
             $loadedMessagesByConversation,
             $hasMoreMessagesByConversation,
-            $oldestLoadedMessageIdsByConversation
+            $oldestLoadedMessageIdsByConversation,
+            $reviewsBySellerId
         ) {
             $partner = (int) $conversation->buyer_id === $currentUserId
                 ? $conversation->seller
                 : $conversation->buyer;
+
+            $sellerId = (int) $conversation->seller_id;
+            $existingReview = $reviewsBySellerId[$sellerId] ?? null;
+            $alreadyRatedSeller = $existingReview instanceof Review;
+            $ratingEligibility = $conversation->ratingEligibilityFor($currentUserId, $alreadyRatedSeller);
 
             $summaryMessages = $conversation->messages
                 ->sortBy('created_at')
@@ -884,9 +891,68 @@ class ChatController extends Controller
                 'messagesLoaded' => $isLoaded,
                 'hasMoreMessages' => (bool) ($hasMoreMessagesByConversation[$conversationId] ?? false),
                 'oldestLoadedMessageId' => (int) ($oldestLoadedMessageIdsByConversation[$conversationId] ?? 0),
+                'rating' => [
+                    'canRateSeller' => (bool) ($ratingEligibility['eligible'] ?? false),
+                    'alreadyRated' => $alreadyRatedSeller,
+                    'reason' => (string) ($ratingEligibility['reason'] ?? ''),
+                    'sellerId' => $sellerId,
+                    'sellerAverage' => round((float) ($conversation->seller?->seller_average_rating ?? 0), 2),
+                    'sellerReviewsCount' => (int) ($conversation->seller?->seller_reviews_count ?? 0),
+                    'userRating' => $existingReview
+                        ? [
+                            'rating' => (int) $existingReview->rating,
+                            'comment' => (string) ($existingReview->comment ?? ''),
+                            'createdAt' => optional($existingReview->created_at)->toIso8601String(),
+                        ]
+                        : null,
+                ],
                 'messages' => $loadedMessages->map(fn (Message $message) => $this->transformMessage($message, $currentUserId))->values()->all(),
             ];
         })->values()->all();
+    }
+
+    private function conversationSummaryRelations(): array
+    {
+        return [
+            'product:id,title',
+            'buyer' => fn ($query) => $query
+                ->select(['id', 'name', 'email', 'avatar_path'])
+                ->withAvg('reviewsReceived as seller_average_rating', 'rating')
+                ->withCount('reviewsReceived as seller_reviews_count'),
+            'seller' => fn ($query) => $query
+                ->select(['id', 'name', 'email', 'avatar_path'])
+                ->withAvg('reviewsReceived as seller_average_rating', 'rating')
+                ->withCount('reviewsReceived as seller_reviews_count'),
+            'messages' => fn ($query) => $query
+                ->with($this->messageQueryRelations())
+                ->latest()
+                ->limit(1),
+        ];
+    }
+
+    /**
+     * @return array<int, Review>
+     */
+    private function reviewsBySellerLookup(Collection $conversations, int $currentUserId): array
+    {
+        $sellerIds = $conversations
+            ->filter(fn (Conversation $conversation) => (int) $conversation->buyer_id === $currentUserId)
+            ->map(fn (Conversation $conversation) => (int) $conversation->seller_id)
+            ->filter(fn (int $sellerId) => $sellerId > 0)
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($sellerIds === []) {
+            return [];
+        }
+
+        return Review::query()
+            ->where('user_id', $currentUserId)
+            ->whereIn('seller_id', $sellerIds)
+            ->get(['id', 'user_id', 'seller_id', 'rating', 'comment', 'created_at'])
+            ->keyBy(fn (Review $review) => (int) $review->seller_id)
+            ->all();
     }
 
     /**

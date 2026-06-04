@@ -1,6 +1,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import StarRating from '@/Components/Shared/StarRating.vue';
 import { normalizeSeller } from '@/types/contracts';
 import { computed, ref, watch } from 'vue';
 import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
@@ -221,6 +222,7 @@ const openSellerProfile = (seller) => {
                                 <div class="min-w-0 flex-1">
                                     <h3 class="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{{ seller.name }}</h3>
                                     <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ seller.productsCount }} listings • {{ seller.followersCount }} followers</p>
+                                    <StarRating class="mt-1" :rating="Number(seller.averageRating || 0)" :count="Number(seller.reviewsCount || 0)" size="xs" />
                                     <p v-if="seller.blockedByMe || seller.blockedBySeller" class="mt-0.5 truncate text-[11px] text-rose-500">
                                         Some actions are disabled.
                                     </p>
@@ -260,6 +262,7 @@ const openSellerProfile = (seller) => {
                                 <div class="min-w-0">
                                     <h3 class="truncate text-lg font-semibold text-slate-900 dark:text-slate-100">{{ seller.name }}</h3>
                                     <p class="text-xs text-slate-500 dark:text-slate-400">{{ seller.role }}</p>
+                                    <StarRating class="mt-1" :rating="Number(seller.averageRating || 0)" :count="Number(seller.reviewsCount || 0)" size="xs" />
                                 </div>
                             </div>
 

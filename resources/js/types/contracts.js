@@ -12,6 +12,14 @@ export const normalizeProduct = (product = {}) => ({
     images: Array.isArray(product.images) ? product.images.map((item) => String(item || '')) : [],
     isSaved: Boolean(product.isSaved || false),
     url: String(product.url || '#'),
+    seller: {
+        id: Number(product?.seller?.id || 0),
+        name: String(product?.seller?.name || 'Seller'),
+        avatar: String(product?.seller?.avatar || '/images/avatar-default.svg'),
+        profileUrl: String(product?.seller?.profileUrl || ''),
+        averageRating: Number(product?.seller?.averageRating || 0),
+        reviewsCount: Number(product?.seller?.reviewsCount || 0),
+    },
 });
 
 export const normalizeSeller = (seller = {}) => ({
@@ -22,6 +30,8 @@ export const normalizeSeller = (seller = {}) => ({
     isFollowing: Boolean(seller.isFollowing || false),
     followersCount: Number(seller.followersCount || 0),
     productsCount: Number(seller.productsCount || 0),
+    averageRating: Number(seller.averageRating || 0),
+    reviewsCount: Number(seller.reviewsCount || 0),
     profileUrl: String(seller.profileUrl || ''),
     isOwnProfile: Boolean(seller.isOwnProfile || false),
     canFollow: seller.canFollow !== undefined ? Boolean(seller.canFollow) : true,
@@ -98,6 +108,21 @@ export const normalizeConversation = (conversation = {}) => ({
     lastMessageAt: String(conversation.lastMessageAt || ''),
     unreadCount: Number(conversation.unreadCount || 0),
     avatar: String(conversation.avatar || '/images/avatar-default.svg'),
+    rating: {
+        canRateSeller: Boolean(conversation?.rating?.canRateSeller || false),
+        alreadyRated: Boolean(conversation?.rating?.alreadyRated || false),
+        reason: String(conversation?.rating?.reason || ''),
+        sellerId: Number(conversation?.rating?.sellerId || 0),
+        sellerAverage: Number(conversation?.rating?.sellerAverage || 0),
+        sellerReviewsCount: Number(conversation?.rating?.sellerReviewsCount || 0),
+        userRating: conversation?.rating?.userRating
+            ? {
+                rating: Number(conversation.rating.userRating.rating || 0),
+                comment: String(conversation.rating.userRating.comment || ''),
+                createdAt: String(conversation.rating.userRating.createdAt || ''),
+            }
+            : null,
+    },
     messagesLoaded: Boolean(conversation.messagesLoaded || false),
     hasMoreMessages: Boolean(conversation.hasMoreMessages || false),
     oldestLoadedMessageId: Number(conversation.oldestLoadedMessageId || 0),

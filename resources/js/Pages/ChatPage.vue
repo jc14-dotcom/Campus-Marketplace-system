@@ -48,6 +48,10 @@ const reportingPayload = ref(null);
 const reportingReason = ref('');
 const isSubmittingReport = ref(false);
 const isSubmittingForward = ref(false);
+const ratingPayload = ref(null);
+const selectedSellerRating = ref(0);
+const sellerRatingComment = ref('');
+const isSubmittingSellerRating = ref(false);
 const onlineUserIds = ref([]);
 const hasPresenceSnapshot = ref(false);
 const PRESENCE_OFFLINE_GRACE_MS = 60000;
@@ -671,11 +675,25 @@ onMounted(() => {
 	}
 });
 
+const invalidateConversationRatingEligibility = (conversation) => {
+	if (!conversation?.rating || conversation.rating.alreadyRated) {
+		return;
+	}
+
+	conversation.rating = {
+		...conversation.rating,
+		canRateSeller: false,
+		reason: 'wait-for-inactive-window',
+	};
+};
+
 const handleSend = ({ conversationId, text, attachments, replyToMessageId, replyToMessage }) => {
 	const conversation = findConversation(conversationId);
 	if (!conversation) {
 		return;
 	}
+
+	invalidateConversationRatingEligibility(conversation);
 
 	const attachmentPayload = (attachments || []).map((file, index) => ({
 		id: Date.now() + index,
@@ -1267,7 +1285,165 @@ const handleHeaderAction = ({ action }) => {
 	}));
 };
 
+const ratingReasonMessage = (reason) => {
+	if (reason === 'already-rated') {
+		return 'You already rated this seller.';
+	}
+
+	if (reason === 'only-buyer-can-rate') {
+		return 'Only the buyer can rate this seller.';
+	}
+
+	if (reason === 'more-exchange-needed') {
+		return 'Keep chatting a bit more before rating this seller.';
+	}
+
+	if (reason === 'wait-for-inactive-window') {
+		return 'Please wait for 48 hours of inactivity before rating this seller.';
+	}
+
+	return 'This conversation is not eligible for rating yet.';
+};
+
+const closeSellerRatingModal = () => {
+	if (isSubmittingSellerRating.value) {
+		return;
+	}
+
+	ratingPayload.value = null;
+	selectedSellerRating.value = 0;
+	sellerRatingComment.value = '';
+};
+
+const openSellerRatingModal = (conversationId, conversation) => {
+	const id = Number(conversationId || 0);
+	const targetConversation = conversation || findConversation(id);
+	if (!id || !targetConversation) {
+		return;
+	}
+
+	const rating = targetConversation.rating || {};
+	if (!rating.canRateSeller) {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'info',
+				message: ratingReasonMessage(String(rating.reason || 'not-eligible')),
+				timeout: 2800,
+			},
+		}));
+		return;
+	}
+
+	ratingPayload.value = {
+		conversationId: id,
+		sellerName: String(targetConversation.title || 'Seller'),
+	};
+	selectedSellerRating.value = 0;
+	sellerRatingComment.value = '';
+};
+
+const submitSellerRating = async () => {
+	if (!ratingPayload.value?.conversationId || isSubmittingSellerRating.value) {
+		return;
+	}
+
+	let closeModalAfterSubmit = false;
+
+	if (selectedSellerRating.value < 1 || selectedSellerRating.value > 5) {
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: 'Please select a star rating from 1 to 5.',
+				timeout: 2600,
+			},
+		}));
+		return;
+	}
+
+	isSubmittingSellerRating.value = true;
+
+	try {
+		const latestConversation = await fetchConversationSummary(ratingPayload.value.conversationId);
+		if (!latestConversation?.rating?.canRateSeller) {
+			window.dispatchEvent(new CustomEvent('app:toast', {
+				detail: {
+					type: 'info',
+					message: ratingReasonMessage(String(latestConversation?.rating?.reason || 'not-eligible')),
+					timeout: 2800,
+				},
+			}));
+
+			closeSellerRatingModal();
+			return;
+		}
+
+		const { data } = await window.axios.post(
+			route('chat.conversations.rate-seller', ratingPayload.value.conversationId),
+			{
+				rating: Number(selectedSellerRating.value),
+				comment: String(sellerRatingComment.value || '').trim() || null,
+			}
+		);
+
+		const conversation = findConversation(ratingPayload.value.conversationId);
+		if (conversation) {
+			conversation.rating = {
+				...(conversation.rating || {}),
+				canRateSeller: false,
+				alreadyRated: true,
+				reason: 'already-rated',
+				userRating: {
+					rating: Number(data?.review?.rating || selectedSellerRating.value),
+					comment: String(data?.review?.comment || sellerRatingComment.value || ''),
+					createdAt: String(data?.review?.createdAt || new Date().toISOString()),
+				},
+				sellerAverage: Number(data?.sellerRating?.average || conversation.rating?.sellerAverage || 0),
+				sellerReviewsCount: Number(data?.sellerRating?.count || conversation.rating?.sellerReviewsCount || 0),
+			};
+		}
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'success',
+				message: String(data?.message || 'Thanks for rating this seller.'),
+				timeout: 2600,
+			},
+		}));
+
+		closeModalAfterSubmit = true;
+	} catch (error) {
+		if (Number(error?.response?.status || 0) === 422 && ratingPayload.value?.conversationId) {
+			await fetchConversationSummary(ratingPayload.value.conversationId);
+		}
+
+		const fallbackMessage = 'Unable to submit your rating right now.';
+		const serverMessage = String(error?.response?.data?.errors?.conversation?.[0]
+			|| error?.response?.data?.errors?.rating?.[0]
+			|| error?.response?.data?.message
+			|| fallbackMessage);
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'error',
+				message: serverMessage,
+				timeout: 3200,
+			},
+		}));
+	} finally {
+		isSubmittingSellerRating.value = false;
+
+		if (closeModalAfterSubmit) {
+			closeSellerRatingModal();
+		}
+	}
+};
+
 const handlePanelAction = ({ action, conversationId, conversation }) => {
+	if (action === 'rate-seller') {
+		openSellerRatingModal(conversationId, conversation);
+		return;
+	}
+
 	if (action === 'block-user') {
 		confirmingBlockConversationId.value = Number(conversationId || 0);
 		return;
@@ -1334,6 +1510,50 @@ const handlePanelAction = ({ action, conversationId, conversation }) => {
 				@panel-action="handlePanelAction"
 				@load-older-messages="handleLoadOlderMessages"
 			/>
+
+			<UiModal
+				:show="Boolean(ratingPayload)"
+				title="Rate seller"
+				size="small"
+				@close="closeSellerRatingModal"
+			>
+				<p class="text-sm text-slate-600 dark:text-slate-300">
+					How was your experience with {{ ratingPayload?.sellerName || 'this seller' }}?
+				</p>
+
+				<div class="mt-4 flex items-center justify-center gap-2">
+					<button
+						v-for="star in 5"
+						:key="`seller-rating-${star}`"
+						type="button"
+						class="text-3xl leading-none transition"
+						:class="star <= selectedSellerRating ? 'text-amber-500' : 'text-slate-300 dark:text-slate-600'"
+						@click="selectedSellerRating = star"
+					>
+						★
+					</button>
+				</div>
+
+				<textarea
+					v-model="sellerRatingComment"
+					rows="3"
+					maxlength="500"
+					placeholder="Optional comment"
+					class="mt-4 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+				/>
+
+				<template #footer>
+					<SecondaryButton @click="closeSellerRatingModal">Cancel</SecondaryButton>
+					<button
+						type="button"
+						class="inline-flex items-center rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+						:disabled="isSubmittingSellerRating"
+						@click="submitSellerRating"
+					>
+						{{ isSubmittingSellerRating ? 'Submitting...' : 'Submit rating' }}
+					</button>
+				</template>
+			</UiModal>
 
 			<UiModal
 				:show="Boolean(confirmingDeleteConversationId)"

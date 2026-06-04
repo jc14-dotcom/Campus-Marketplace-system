@@ -96,6 +96,16 @@ class User extends Authenticatable
         return $this->hasMany(Message::class, 'sender_id');
     }
 
+    public function reviewsGiven(): HasMany
+    {
+        return $this->hasMany(Review::class, 'user_id');
+    }
+
+    public function reviewsReceived(): HasMany
+    {
+        return $this->hasMany(Review::class, 'seller_id');
+    }
+
     public function followingLinks(): HasMany
     {
         return $this->hasMany(UserFollow::class, 'follower_id');
