@@ -6,7 +6,9 @@ import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import ProductInfo from '@/Components/Product/ProductInfo.vue';
 import SellerCard from '@/Components/Product/SellerCard.vue';
 import ChatSellerButton from '@/Components/Product/ChatSellerButton.vue';
-import { computed, ref, watch } from 'vue';
+import BoostListingModal from '@/Components/Product/BoostListingModal.vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { decorateWithDemoBoost, getDemoBoostMap, saveDemoBoost } from '@/composables/useDemoBoosting';
 import { normalizeProduct, normalizeSeller } from '@/types/contracts';
 
 const props = defineProps({
@@ -30,10 +32,29 @@ const page = usePage();
 const isSavePending = ref(false);
 const isFollowPending = ref(false);
 const isMarkSoldPending = ref(false);
+const isBoostPending = ref(false);
+const isBoostModalOpen = ref(false);
 const isDeleteModalOpen = ref(false);
 const isDeletePending = ref(false);
 const queuedSaveTarget = ref(null);
 const committedSaveState = ref(Boolean(product.value.isSaved));
+const boostMap = ref(getDemoBoostMap());
+
+const refreshBoostMap = () => {
+	boostMap.value = getDemoBoostMap();
+};
+
+onMounted(() => {
+	window.addEventListener('app:demo-boost-updated', refreshBoostMap);
+	window.addEventListener('storage', refreshBoostMap);
+});
+
+onBeforeUnmount(() => {
+	window.removeEventListener('app:demo-boost-updated', refreshBoostMap);
+	window.removeEventListener('storage', refreshBoostMap);
+});
+
+const boostedProduct = computed(() => decorateWithDemoBoost(product.value, boostMap.value));
 
 const backLink = computed(() => {
 	const currentUrl = String(page.url || '');
@@ -197,6 +218,54 @@ const markAsSold = () => {
 	});
 };
 
+const openBoostModal = () => {
+	if (!props.canEdit || isBoostPending.value) {
+		return;
+	}
+
+	isBoostModalOpen.value = true;
+};
+
+const closeBoostModal = () => {
+	if (isBoostPending.value) {
+		return;
+	}
+
+	isBoostModalOpen.value = false;
+};
+
+const confirmBoostListing = ({ plan, paymentMethod }) => {
+	if (!props.canEdit || isBoostPending.value) {
+		return;
+	}
+
+	const selectedPlan = plan || { days: 3, price: 20 };
+	const selectedMethod = String(paymentMethod || 'GCash');
+
+	isBoostPending.value = true;
+
+	setTimeout(() => {
+		saveDemoBoost({
+			productId: product.value.id,
+			days: selectedPlan.days,
+			price: selectedPlan.price,
+			paymentMethod: selectedMethod,
+		});
+		refreshBoostMap();
+
+		isBoostPending.value = false;
+		isBoostModalOpen.value = false;
+
+		window.dispatchEvent(new CustomEvent('app:toast', {
+			detail: {
+				type: 'success',
+				message: `Boost activated: "${product.value.name}" for ${selectedPlan.days} days (PHP ${selectedPlan.price}) via ${selectedMethod}. Presentation only.`,
+				timeout: 4500,
+			},
+		}));
+	}, 900);
+};
+
 const dispatchSaveRequest = (target) => {
 	const previousCommitted = committedSaveState.value;
 	isSavePending.value = true;
@@ -277,7 +346,7 @@ const toggleSaved = () => {
 
 					<template #actions>
 						<div v-if="props.canEdit" class="w-full space-y-2">
-							<div class="grid grid-cols-2 gap-2">
+							<div class="grid grid-cols-3 gap-2">
 								<Link :href="editLink" class="inline-flex h-10 w-full items-center justify-center rounded-xl border border-emerald-200/70 bg-white/90 px-3.5 text-sm font-medium text-emerald-700 shadow-md backdrop-blur transition hover:bg-emerald-50 hover:text-emerald-800 dark:border-emerald-700 dark:bg-slate-900/90 dark:text-emerald-300 dark:hover:bg-emerald-900/20 sm:h-11">Edit</Link>
 
 							<button
@@ -290,6 +359,15 @@ const toggleSaved = () => {
 								@click="markAsSold"
 							>
 								{{ isMarkSoldPending ? 'Updating...' : (product.status === 'sold' ? 'Sold' : 'Mark as Sold') }}
+							</button>
+
+							<button
+								type="button"
+								class="inline-flex h-10 w-full items-center justify-center rounded-xl bg-indigo-600 px-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60 sm:h-11"
+								:disabled="isBoostPending"
+								@click="openBoostModal"
+							>
+								{{ isBoostPending ? 'Processing...' : 'Boost Listing' }}
 							</button>
 							</div>
 
@@ -327,10 +405,21 @@ const toggleSaved = () => {
 					<SellerCard :seller="seller" :follow-pending="isFollowPending" :show-actions="!props.canEdit" @follow="onFollow" @message="onMessage" />
 					<div v-if="props.canEdit" class="glass-panel rounded-xl p-4 text-sm text-slate-600 dark:text-slate-300">
 						This is your own listing. Buyer actions are hidden for a cleaner management view.
+						<p v-if="boostedProduct.isBoosted" class="mt-2 font-medium text-indigo-700 dark:text-indigo-300">
+							{{ boostedProduct.boostBadgeText }}
+						</p>
 					</div>
 					<ChatSellerButton v-else label="Start chat with seller" @chat="onMessage" />
 				</div>
 			</div>
+
+			<BoostListingModal
+				:show="isBoostModalOpen"
+				:submitting="isBoostPending"
+				:product-name="product.name"
+				@close="closeBoostModal"
+				@confirm="confirmBoostListing"
+			/>
 
 			<UiModal
 				:show="isDeleteModalOpen"

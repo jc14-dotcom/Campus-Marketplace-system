@@ -1,9 +1,11 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
+import BoostListingModal from '@/Components/Product/BoostListingModal.vue';
 import { normalizeSeller } from '@/types/contracts';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
+import { getDemoBoostMap, hydrateDemoBoostProducts, saveDemoBoost } from '@/composables/useDemoBoosting';
 
 const props = defineProps({
     seller: {
@@ -28,12 +30,27 @@ const seller = ref(normalizeSeller(props.seller));
 const selectedStatus = ref(props.filters.status || 'available');
 const isFollowPending = ref(false);
 const isListLoading = ref(false);
+const boostMap = ref(getDemoBoostMap());
+
+const refreshBoostMap = () => {
+    boostMap.value = getDemoBoostMap();
+};
+
+onMounted(() => {
+    window.addEventListener('app:demo-boost-updated', refreshBoostMap);
+    window.addEventListener('storage', refreshBoostMap);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('app:demo-boost-updated', refreshBoostMap);
+    window.removeEventListener('storage', refreshBoostMap);
+});
 
 watch(() => props.seller, (nextSeller) => {
     seller.value = normalizeSeller(nextSeller);
 });
 
-const listingItems = computed(() => props.products.data || []);
+const listingItems = computed(() => hydrateDemoBoostProducts(props.products.data || [], boostMap.value));
 const paginationLinks = computed(() => props.products.links || []);
 
 const fetchSellerListings = (nextQuery) => {
@@ -208,6 +225,64 @@ const postedTextFor = (product) => {
     return `Posted ${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
 };
 
+const boostingProductId = ref(null);
+const isBoostModalOpen = ref(false);
+const boostTargetProduct = ref(null);
+
+const boostListing = (product) => {
+    if (boostingProductId.value || !product) {
+        return;
+    }
+
+    boostTargetProduct.value = product;
+    isBoostModalOpen.value = true;
+};
+
+const closeBoostModal = () => {
+    if (boostingProductId.value) {
+        return;
+    }
+
+    isBoostModalOpen.value = false;
+    boostTargetProduct.value = null;
+};
+
+const confirmBoostListing = ({ plan, paymentMethod }) => {
+    const target = boostTargetProduct.value;
+
+    if (!target || boostingProductId.value) {
+        return;
+    }
+
+    const selectedPlan = plan || { days: 3, price: 20 };
+    const selectedMethod = String(paymentMethod || 'GCash');
+
+    boostingProductId.value = target.id;
+
+    setTimeout(() => {
+        saveDemoBoost({
+            productId: target.id,
+            days: selectedPlan.days,
+            price: selectedPlan.price,
+            paymentMethod: selectedMethod,
+        });
+        refreshBoostMap();
+
+        const boostedName = target.name;
+        boostingProductId.value = null;
+        isBoostModalOpen.value = false;
+        boostTargetProduct.value = null;
+
+        window.dispatchEvent(new CustomEvent('app:toast', {
+            detail: {
+                type: 'success',
+                message: `Boost activated: "${boostedName}" for ${selectedPlan.days} days (PHP ${selectedPlan.price}) via ${selectedMethod}. Presentation only.`,
+                timeout: 4500,
+            },
+        }));
+    }, 900);
+};
+
 const buildProductUrl = (productId) => {
     const queryParams = new URLSearchParams({
         from: 'seller',
@@ -343,6 +418,7 @@ const buildProductUrl = (productId) => {
 
                             <div class="space-y-3 p-4">
                                 <div class="flex min-h-[1.75rem] flex-wrap items-center gap-2">
+                                    <span v-if="product.isBoosted" class="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{{ product.boostBadgeText || 'Sponsored' }}</span>
                                     <span v-if="normalizeMetaText(product.condition)" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ normalizeMetaText(product.condition) }}</span>
                                     <span v-if="normalizeMetaText(product.status)" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">{{ normalizeMetaText(product.status) }}</span>
                                 </div>
@@ -360,7 +436,7 @@ const buildProductUrl = (productId) => {
                             </div>
                         </Link>
 
-                        <div class="grid grid-cols-2 gap-2 px-4 pb-4">
+                        <div class="grid gap-2 px-4 pb-4" :class="seller.isOwnProfile ? 'grid-cols-3' : 'grid-cols-2'">
                             <Link :href="buildProductUrl(product.id)" class="rounded-lg border border-slate-200 px-3 py-2 text-center text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">View</Link>
                             <button
                                 type="button"
@@ -369,6 +445,16 @@ const buildProductUrl = (productId) => {
                                 @click="startChat(product.id)"
                             >
                                 Chat
+                            </button>
+                            <button
+                                v-if="seller.isOwnProfile"
+                                type="button"
+                                class="rounded-lg bg-amber-500 px-3 py-2 text-center text-sm font-medium text-white transition hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
+                                :disabled="boostingProductId === product.id"
+                                @click="boostListing(product)"
+                            >
+                                <span v-if="boostingProductId === product.id">Boosting...</span>
+                                <span v-else>Boost</span>
                             </button>
                         </div>
                     </article>
@@ -398,6 +484,14 @@ const buildProductUrl = (productId) => {
                     </div>
                 </div>
             </div>
+
+            <BoostListingModal
+                :show="isBoostModalOpen"
+                :submitting="Boolean(boostTargetProduct) && boostingProductId === boostTargetProduct.id"
+                :product-name="boostTargetProduct?.name || ''"
+                @close="closeBoostModal"
+                @confirm="confirmBoostListing"
+            />
         </section>
     </AuthenticatedLayout>
 </template>

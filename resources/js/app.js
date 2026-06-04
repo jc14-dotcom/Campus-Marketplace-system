@@ -89,6 +89,20 @@ window.__marketplaceTheme = {
     setBrandTheme,
 };
 
+const registerServiceWorker = () => {
+    if (!('serviceWorker' in navigator) || import.meta.env.DEV) {
+        return;
+    }
+
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {
+            // Quietly fail in presentation mode if browser blocks SW registration.
+        });
+    });
+};
+
+registerServiceWorker();
+
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
     resolve: (name) =>

@@ -25,6 +25,7 @@
 
         <div class="space-y-2">
             <div class="flex min-h-[1.75rem] flex-wrap items-center gap-2">
+                <span v-if="product.isBoosted" class="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{{ product.boostBadgeText || 'Sponsored' }}</span>
                 <span v-if="displayCondition" class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ displayCondition }}</span>
                 <span v-if="displayStatus" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">{{ displayStatus }}</span>
             </div>

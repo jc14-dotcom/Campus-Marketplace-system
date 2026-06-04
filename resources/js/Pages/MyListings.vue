@@ -2,9 +2,11 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import UiModal from '@/Components/UI/Modal.vue';
+import BoostListingModal from '@/Components/Product/BoostListingModal.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
+import { getDemoBoostMap, hydrateDemoBoostProducts, saveDemoBoost } from '@/composables/useDemoBoosting';
 
 const props = defineProps({
     products: {
@@ -22,13 +24,31 @@ const props = defineProps({
 });
 
 const listingCount = computed(() => Number(props.products.total || 0));
-const listingItems = computed(() => props.products.data || []);
+const boostMap = ref(getDemoBoostMap());
+const listingItems = computed(() => hydrateDemoBoostProducts(props.products.data || [], boostMap.value));
 const paginationLinks = computed(() => props.products.links || []);
 const selectedStatus = ref(props.filters.status || 'all');
 const soldPendingById = ref({});
+const boostPendingById = ref({});
+const isBoostModalOpen = ref(false);
+const boostTargetProduct = ref(null);
 const productToDelete = ref(null);
 const isDeletePending = ref(false);
 const isListLoading = ref(false);
+
+const refreshBoostMap = () => {
+    boostMap.value = getDemoBoostMap();
+};
+
+onMounted(() => {
+    window.addEventListener('app:demo-boost-updated', refreshBoostMap);
+    window.addEventListener('storage', refreshBoostMap);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('app:demo-boost-updated', refreshBoostMap);
+    window.removeEventListener('storage', refreshBoostMap);
+});
 
 const fetchListings = (nextQuery) => {
     const normalizedQuery = String(nextQuery || '').trim();
@@ -140,6 +160,29 @@ const isMarkSoldPending = (productId) => {
     return Boolean(soldPendingById.value[String(productId)]);
 };
 
+const setBoostPending = (productId, value) => {
+    const key = String(productId || '');
+    if (!key) {
+        return;
+    }
+
+    if (value) {
+        boostPendingById.value = {
+            ...boostPendingById.value,
+            [key]: true,
+        };
+        return;
+    }
+
+    const next = { ...boostPendingById.value };
+    delete next[key];
+    boostPendingById.value = next;
+};
+
+const isBoostPending = (productId) => {
+    return Boolean(boostPendingById.value[String(productId)]);
+};
+
 const markAsSold = (product) => {
     if (!product || product.status === 'sold' || isMarkSoldPending(product.id)) {
         return;
@@ -155,6 +198,63 @@ const markAsSold = (product) => {
             setSoldPending(product.id, false);
         },
     });
+};
+
+const boostListing = (product) => {
+    if (!product || isBoostPending(product.id)) {
+        return;
+    }
+
+    boostTargetProduct.value = product;
+    isBoostModalOpen.value = true;
+};
+
+const closeBoostModal = () => {
+    const target = boostTargetProduct.value;
+
+    if (target && isBoostPending(target.id)) {
+        return;
+    }
+
+    isBoostModalOpen.value = false;
+    boostTargetProduct.value = null;
+};
+
+const confirmBoostListing = ({ plan, paymentMethod }) => {
+    const target = boostTargetProduct.value;
+
+    if (!target || isBoostPending(target.id)) {
+        return;
+    }
+
+    const selectedPlan = plan || { days: 3, price: 20 };
+    const selectedMethod = String(paymentMethod || 'GCash');
+
+    setBoostPending(target.id, true);
+
+    setTimeout(() => {
+        saveDemoBoost({
+            productId: target.id,
+            days: selectedPlan.days,
+            price: selectedPlan.price,
+            paymentMethod: selectedMethod,
+        });
+        refreshBoostMap();
+
+        const boostedName = target.name;
+
+        setBoostPending(target.id, false);
+        isBoostModalOpen.value = false;
+        boostTargetProduct.value = null;
+
+        window.dispatchEvent(new CustomEvent('app:toast', {
+            detail: {
+                type: 'success',
+                message: `Boost activated: "${boostedName}" for ${selectedPlan.days} days (PHP ${selectedPlan.price}) via ${selectedMethod}. Presentation only.`,
+                timeout: 4500,
+            },
+        }));
+    }, 900);
 };
 
 const openDeleteModal = (product) => {
@@ -266,7 +366,10 @@ const deleteProductName = computed(() => String(productToDelete.value?.name || '
                         <div class="space-y-3 p-4">
                             <div class="flex items-start justify-between gap-3">
                                 <h3 class="line-clamp-2 text-lg font-semibold text-slate-900 dark:text-slate-100">{{ product.name }}</h3>
-                                <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ product.status }}</span>
+                                <div class="flex flex-wrap items-center justify-end gap-2">
+                                    <span v-if="product.isBoosted" class="rounded-full bg-indigo-100 px-2.5 py-1 text-xs font-semibold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">{{ product.boostBadgeText || 'Sponsored' }}</span>
+                                    <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ product.status }}</span>
+                                </div>
                             </div>
                             <p class="text-xs text-slate-500 dark:text-slate-400">Updated: {{ product.updatedAt || 'N/A' }}</p>
                             <div class="flex items-center justify-between">
@@ -274,7 +377,7 @@ const deleteProductName = computed(() => String(productToDelete.value?.name || '
                                 <p class="text-xs text-slate-500 dark:text-slate-400">{{ product.category }}</p>
                             </div>
 
-                            <div class="grid grid-cols-3 gap-2 pt-1">
+                            <div class="grid grid-cols-2 gap-2 pt-1">
                                 <button
                                     type="button"
                                     class="rounded-lg px-3 py-2 text-sm font-medium transition"
@@ -285,6 +388,14 @@ const deleteProductName = computed(() => String(productToDelete.value?.name || '
                                     @click.stop="markAsSold(product)"
                                 >
                                     {{ isMarkSoldPending(product.id) ? 'Updating...' : (product.status === 'sold' ? 'Sold' : 'Mark Sold') }}
+                                </button>
+                                <button
+                                    type="button"
+                                    class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-medium text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+                                    :disabled="isBoostPending(product.id)"
+                                    @click.stop="boostListing(product)"
+                                >
+                                    {{ isBoostPending(product.id) ? 'Boosting...' : 'Boost Listing' }}
                                 </button>
                                 <Link :href="product.editUrl" class="rounded-lg bg-emerald-600 px-3 py-2 text-center text-sm font-medium text-white hover:bg-emerald-700" @click.stop>Edit</Link>
                                 <button type="button" class="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700" @click.stop="openDeleteModal(product)">Delete</button>
@@ -346,6 +457,14 @@ const deleteProductName = computed(() => String(productToDelete.value?.name || '
                     </button>
                 </template>
             </UiModal>
+
+            <BoostListingModal
+                :show="isBoostModalOpen"
+                :submitting="Boolean(boostTargetProduct) && isBoostPending(boostTargetProduct.id)"
+                :product-name="boostTargetProduct?.name || ''"
+                @close="closeBoostModal"
+                @confirm="confirmBoostListing"
+            />
         </section>
     </AuthenticatedLayout>
 </template>

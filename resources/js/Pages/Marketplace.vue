@@ -1,12 +1,13 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import SearchBar from '@/Components/Layout/SearchBar.vue';
 import CategoryFilter from '@/Components/Marketplace/CategoryFilter.vue';
 import ProductGrid from '@/Components/Marketplace/ProductGrid.vue';
 import Footer from '@/Components/Layout/Footer.vue';
 import { useDebouncedSearchSync } from '@/composables/useDebouncedSearchSync';
+import { getDemoBoostMap, hydrateDemoBoostProducts } from '@/composables/useDemoBoosting';
 import { normalizeProduct } from '@/types/contracts';
 
 const props = defineProps({
@@ -39,6 +40,21 @@ const props = defineProps({
 const selectedCategory = ref(props.filters.category || 'All');
 const saveStates = ref({});
 const isListLoading = ref(false);
+const boostMap = ref(getDemoBoostMap());
+
+const refreshBoostMap = () => {
+    boostMap.value = getDemoBoostMap();
+};
+
+onMounted(() => {
+    window.addEventListener('app:demo-boost-updated', refreshBoostMap);
+    window.addEventListener('storage', refreshBoostMap);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('app:demo-boost-updated', refreshBoostMap);
+    window.removeEventListener('storage', refreshBoostMap);
+});
 
 const ensureSaveState = (product) => {
     const id = Number(product.id);
@@ -72,19 +88,25 @@ watch(() => props.products.data, (items) => {
     syncSaveStatesFromProps(items);
 }, { immediate: true });
 
-const normalizedProducts = computed(() => (props.products.data || []).map((item) => {
-    const product = normalizeProduct(item);
-    const state = saveStates.value[Number(product.id)];
+const normalizedProducts = computed(() => {
+    const products = (props.products.data || []).map((item) => {
+        const product = normalizeProduct(item);
+        const state = saveStates.value[Number(product.id)];
 
-    if (!state) {
-        return product;
-    }
+        if (!state) {
+            return product;
+        }
 
-    return {
-        ...product,
-        isSaved: Boolean(state.current),
-    };
-}));
+        return {
+            ...product,
+            isSaved: Boolean(state.current),
+        };
+    });
+
+    return hydrateDemoBoostProducts(products, boostMap.value);
+});
+
+const boostedCount = computed(() => normalizedProducts.value.filter((item) => item.isBoosted).length);
 
 const paginationLinks = computed(() => props.products.links || []);
 
@@ -257,6 +279,9 @@ const toggleSaved = (product) => {
                             <p class="text-sm font-medium text-slate-600 dark:text-slate-300">Showing {{ normalizedProducts.length }} of {{ props.products.total || normalizedProducts.length }} products</p>
                             <p class="text-xs text-slate-500 dark:text-slate-400">Category: {{ selectedCategory }}</p>
                         </div>
+                        <p v-if="boostedCount > 0" class="mb-4 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                            Sponsored listings are pinned first for presentation mode.
+                        </p>
                         <ProductGrid
                             :products="normalizedProducts"
                             :error-message="props.errors.products || ''"
