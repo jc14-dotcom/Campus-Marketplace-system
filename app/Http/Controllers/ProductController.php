@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\SearchHelper;
 use App\Http\Requests\StoreProductRequest;
 use App\Http\Requests\UpdateProductRequest;
 use App\Models\Category;
@@ -33,7 +34,7 @@ class ProductController extends Controller
             ->with(['category', 'images'])
             ->where('user_id', Auth::id())
             ->when($queryText !== '', function ($query) use ($queryText) {
-                $query->where('title', 'like', "%{$queryText}%");
+                $query->where('title', 'like', '%'.SearchHelper::escapeLikeWildcards($queryText).'%');
             })
             ->when($status !== '' && $status !== 'all', function ($query) use ($status) {
                 $query->where('status', $status);

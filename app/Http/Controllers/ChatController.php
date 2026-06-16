@@ -7,6 +7,7 @@ use App\Events\MessageReactionUpdated;
 use App\Events\MessageSent;
 use App\Events\MessagesRead;
 use App\Events\UnreadMessagesCountUpdated;
+use App\Helpers\SearchHelper;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\MessageAttachment;
@@ -447,7 +448,7 @@ class ChatController extends Controller
 
         $files = $request->file('attachments', []);
         foreach ($files as $file) {
-            $storedPath = $file->store('chat-attachments', 'public');
+            $storedPath = $file->store('chat-attachments', 'chat_attachments');
 
             MessageAttachment::query()->create([
                 'message_id' => $message->id,
@@ -595,8 +596,9 @@ class ChatController extends Controller
 
         if ($search !== '') {
             $blockedUsersQuery->whereHas('blocked', function ($query) use ($search) {
-                $query->where('name', 'like', '%' . $search . '%')
-                    ->orWhere('email', 'like', '%' . $search . '%');
+                $safeSearch = SearchHelper::escapeLikeWildcards($search);
+                $query->where('name', 'like', '%'.$safeSearch.'%')
+                    ->orWhere('email', 'like', '%'.$safeSearch.'%');
             });
         }
 
@@ -635,6 +637,12 @@ class ChatController extends Controller
         $userId = (int) $request->user()->id;
         $conversation = Conversation::query()->findOrFail((int) $message->conversation_id);
         $this->authorize('view', $conversation);
+
+        if ((int) $message->sender_id !== $userId) {
+            return response()->json([
+                'message' => 'You can only delete your own messages.',
+            ], 403);
+        }
 
         $messageId = (int) $message->id;
         $conversationId = (int) $conversation->id;
@@ -1020,7 +1028,7 @@ class ChatController extends Controller
                     'attachmentPreview' => $repliedAttachment
                         ? [
                             'name' => (string) ($repliedAttachment->original_name ?? 'Attachment'),
-                            'url' => Storage::url((string) $repliedAttachment->file_path),
+                            'url' => route('chat.attachments.download', $repliedAttachment),
                             'isImage' => str_starts_with((string) ($repliedAttachment->mime_type ?? ''), 'image/'),
                         ]
                         : null,
@@ -1037,7 +1045,7 @@ class ChatController extends Controller
             'attachments' => $message->attachments->map(fn (MessageAttachment $attachment) => [
                 'id' => (int) $attachment->id,
                 'name' => $attachment->original_name,
-                'url' => Storage::url($attachment->file_path),
+                'url' => route('chat.attachments.download', $attachment),
                 'mimeType' => $attachment->mime_type,
                 'sizeKb' => (int) ceil(((int) $attachment->file_size) / 1024),
                 'isImage' => str_starts_with((string) $attachment->mime_type, 'image/'),

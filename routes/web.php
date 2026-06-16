@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ChatAttachmentController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\FollowController;
 use App\Http\Controllers\MarketplaceController;
@@ -26,7 +27,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/marketplace', [MarketplaceController::class, 'index'])->name('marketplace.index');
     Route::get('/sellers', [SellerController::class, 'index'])->name('sellers.index');
     Route::get('/sellers/{seller}', [SellerController::class, 'show'])->name('sellers.show');
-    Route::post('/sellers/{seller}/follow', [FollowController::class, 'store'])->name('sellers.follow');
+    Route::post('/sellers/{seller}/follow', [FollowController::class, 'store'])->name('sellers.follow')->middleware('throttle:30,1');
     Route::delete('/sellers/{seller}/follow', [FollowController::class, 'destroy'])->name('sellers.unfollow');
     Route::get('/saved-items', [SavedItemController::class, 'index'])->name('saved-items.index');
     Route::post('/saved-items/{product}', [SavedItemController::class, 'store'])->name('saved-items.store');
@@ -43,7 +44,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/blocked-users', [ChatController::class, 'blockedUsers'])->name('blocked-users.index');
     Route::get('/blocked-users/list', [ChatController::class, 'blockedUsersList'])->name('blocked-users.list');
     Route::delete('/blocked-users/{blockedUser}', [ChatController::class, 'unblockUser'])->name('blocked-users.destroy');
-    Route::post('/chat/conversations', [ChatController::class, 'storeConversation'])->name('chat.conversations.store');
+    Route::post('/chat/conversations', [ChatController::class, 'storeConversation'])->name('chat.conversations.store')->middleware('throttle:10,1');
     Route::post('/chat/conversations/{conversation}/block', [ChatController::class, 'blockConversationUser'])->name('chat.conversations.block');
     Route::post('/chat/conversations/{conversation}/read', [ChatController::class, 'markConversationRead'])->name('chat.conversations.read');
     Route::get('/chat/conversations/{conversation}/summary', [ChatController::class, 'conversationSummary'])->name('chat.conversations.summary');
@@ -51,11 +52,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/chat/conversations/{conversation}/rate-seller', [ReviewController::class, 'store'])->name('chat.conversations.rate-seller');
     Route::delete('/chat/conversations/{conversation}', [ChatController::class, 'destroyConversation'])->name('chat.conversations.destroy');
 
-    Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send');
+    Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send')->middleware('throttle:60,1');
     Route::post('/chat/messages/{message}/react', [ChatController::class, 'reactMessage'])->name('chat.messages.react');
     Route::post('/chat/messages/{message}/forward', [ChatController::class, 'forwardMessage'])->name('chat.messages.forward');
     Route::post('/chat/messages/{message}/report', [ChatController::class, 'reportMessage'])->name('chat.messages.report');
     Route::delete('/chat/messages/{message}', [ChatController::class, 'destroyMessage'])->name('chat.messages.destroy');
+
+    Route::get('/chat/attachments/{attachment}', [ChatAttachmentController::class, 'download'])->name('chat.attachments.download');
 
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');

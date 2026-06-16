@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\SearchHelper;
 use App\Models\Category;
 use App\Models\Product;
 use Illuminate\Http\Request;
@@ -47,7 +48,7 @@ class MarketplaceController extends Controller
             ])
             ->when($currentUserId, fn ($query) => $query->where('user_id', '!=', $currentUserId))
             ->when($queryText !== '', function ($query) use ($queryText) {
-                $query->where('title', 'like', "%{$queryText}%");
+                $query->where('title', 'like', '%'.SearchHelper::escapeLikeWildcards($queryText).'%');
             })
             ->when($categoryFilter !== '' && $categoryFilter !== 'All', function ($query) use ($categoryFilter) {
                 $query->whereHas('category', fn ($categoryQuery) => $categoryQuery->where('name', $categoryFilter));

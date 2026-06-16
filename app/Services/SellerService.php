@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Helpers\SearchHelper;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\UserBlock;
@@ -51,7 +52,7 @@ class SellerService
             ->withExists([
                 'followerLinks as is_followed' => fn ($query) => $query->where('follower_id', $viewerId),
             ])
-            ->when($search !== '', fn ($query) => $query->where('name', 'like', '%'.$search.'%'))
+            ->when($search !== '', fn ($query) => $query->where('name', 'like', '%'.SearchHelper::escapeLikeWildcards($search).'%'))
             ->orderByDesc('followers_count')
             ->orderByDesc('available_products_count')
             ->orderBy('name')
@@ -136,7 +137,7 @@ class SellerService
             ->withExists([
                 'wishlists as is_saved' => fn ($query) => $query->where('user_id', $viewerId),
             ])
-            ->when($search !== '', fn ($query) => $query->where('title', 'like', '%'.$search.'%'))
+            ->when($search !== '', fn ($query) => $query->where('title', 'like', '%'.SearchHelper::escapeLikeWildcards($search).'%'))
             ->when($normalizedStatus !== 'all', fn ($query) => $query->where('status', $normalizedStatus))
             ->latest()
             ->paginate(12)

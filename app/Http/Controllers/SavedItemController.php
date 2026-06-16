@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Helpers\SearchHelper;
 use App\Models\Category;
 use App\Models\Product;
 use App\Notifications\ProductSavedNotification;
@@ -32,7 +33,7 @@ class SavedItemController extends Controller
             ])
             ->whereHas('wishlists', fn ($query) => $query->where('user_id', Auth::id()))
             ->when($queryText !== '', function ($query) use ($queryText) {
-                $query->where('title', 'like', "%{$queryText}%");
+                $query->where('title', 'like', '%'.SearchHelper::escapeLikeWildcards($queryText).'%');
             })
             ->when($categoryFilter !== '' && $categoryFilter !== 'All', function ($query) use ($categoryFilter) {
                 $query->whereHas('category', fn ($categoryQuery) => $categoryQuery->where('name', $categoryFilter));
