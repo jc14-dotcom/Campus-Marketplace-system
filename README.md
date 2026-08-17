@@ -1,90 +1,226 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Campus Cart
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Campus Cart is a campus-focused second-hand marketplace built for students to discover listings, contact sellers, and arrange transactions locally. The application supports the marketplace workflow through listing and seller discovery, saved products, following, reviews, and in-app messaging. Payments and meetups are intentionally handled outside the platform.
 
-## Campus Marketplace Local Setup Sanity Check
+## Features
 
-Use this quick checklist before running the app locally.
+- Product listings with images, categories, prices, conditions, availability, search, and filtering
+- Seller directory and seller profiles with listing filters and follow/unfollow actions
+- Saved items and personal listing management
+- Buyer–seller conversations with unread counts, realtime updates, replies, reactions, forwarding, reporting, blocking, and attachments
+- Seller reviews submitted from a conversation
+- Registration, login, password reset, email verification, profile management, and notifications
+- Role and permission support through Spatie Laravel Permission
+- PWA assets, service-worker registration in production, and switchable brand themes
 
-1. Ensure no stale PowerShell DB overrides are active.
+## Stack
 
-	Remove-Item Env:DB_CONNECTION,Env:DB_HOST,Env:DB_PORT,Env:DB_DATABASE,Env:DB_USERNAME,Env:DB_PASSWORD -ErrorAction SilentlyContinue
+| Layer | Technology |
+| --- | --- |
+| Backend | PHP 8.2+, Laravel 12 |
+| Frontend | Vue 3, Inertia.js 2, Vite 7 |
+| Styling | Tailwind CSS, Flowbite |
+| Database | SQLite by default; MySQL supported |
+| Authentication | Laravel Breeze, Sanctum |
+| Authorization | Laravel policies and Spatie Laravel Permission |
+| Realtime | Laravel Reverb, Laravel Echo, Pusher JS |
+| Testing | PHPUnit 11 through Laravel's test runner |
 
-2. Clear Laravel cached config and routes.
+## Architecture
 
-	php artisan optimize:clear
+The application is a server-driven SPA. Laravel controllers return Inertia responses, and Vue page components render the client interface without a separate API application.
 
-3. Run migrations in your active local database.
+```text
+Browser
+  └─ Vue pages and components
+       └─ Inertia router / Axios
+            └─ Laravel routes and controllers
+                 ├─ Form Requests       validation
+                 ├─ Policies             authorization
+                 ├─ Services             domain logic
+                 ├─ Eloquent Models      persistence
+                 └─ Events + Reverb      realtime chat updates
+```
 
-	php artisan migrate
+Important application areas are organized as follows:
 
-4. Verify follow table exists (required by Sellers page).
+- `app/Http/Controllers` — request orchestration and Inertia responses
+- `app/Services` — reusable seller and follow domain operations
+- `app/Policies` — product, seller, and conversation authorization
+- `app/Models` — marketplace, messaging, follow, review, and user entities
+- `resources/js/Pages` — Inertia page components
+- `resources/js/Components` — shared UI, layout, marketplace, and chat components
+- `database/migrations` — schema history and indexes
+- `database/seeders` — development and preview datasets
+- `routes/web.php` — authenticated marketplace, seller, chat, profile, and notification routes
+- `routes/channels.php` — private and presence channel authorization
 
-	mysql -u root -D marketplace -e "SHOW TABLES LIKE 'user_follows';"
+## Requirements
 
-5. Start backend and frontend.
+- PHP 8.2 or newer with Composer
+- Node.js and npm
+- SQLite with the PHP SQLite extension, or MySQL 8+
+- A browser with WebSocket support for realtime chat
 
-	php artisan serve
-	npm run dev
+## Local setup
 
-If the Sellers page errors with "user_follows doesn't exist", run:
+1. Install PHP dependencies:
 
-php artisan migrate --path=database/migrations/2026_03_31_090000_create_user_follows_table.php
+   ```powershell
+   composer install
+   ```
 
-Tip: Migration status can look correct in one DB while your app uses another DB. Always check the active DB first.
+2. Create the environment file and application key:
 
-## About Laravel
+   ```powershell
+   Copy-Item .env.example .env
+   php artisan key:generate
+   ```
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+3. Configure the database in `.env`.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+   The example configuration uses SQLite:
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+   ```dotenv
+   DB_CONNECTION=sqlite
+   ```
 
-## Learning Laravel
+   Create `database/database.sqlite` if it does not already exist. For MySQL, set `DB_CONNECTION=mysql` and provide `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD`.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+4. Install frontend dependencies and build assets:
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+   ```powershell
+   npm install
+   npm run build
+   ```
 
-## Laravel Sponsors
+5. Create the schema and seed the basic development data:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+   ```powershell
+   php artisan migrate --seed
+   ```
 
-### Premium Partners
+6. Link public storage when working with uploaded product or chat media:
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+   ```powershell
+   php artisan storage:link
+   ```
+
+## Development
+
+For the normal development workflow, start Laravel and Vite in separate terminals:
+
+```powershell
+# Terminal 1
+php artisan serve
+
+# Terminal 2
+npm run dev
+```
+
+The application is served at `http://127.0.0.1:8000` by default. The frontend uses the Vite development server for hot module replacement.
+
+The Composer development script starts the application server, queue listener, log viewer, and Vite together:
+
+```powershell
+composer run dev
+```
+
+Queued database work is configured through `QUEUE_CONNECTION=database`. If you do not use `composer run dev`, run a queue worker when testing queued behavior:
+
+```powershell
+php artisan queue:listen --tries=1 --timeout=0
+```
+
+### Realtime chat
+
+The local environment is configured for Laravel Reverb on `127.0.0.1:8080`. Start the WebSocket server in another terminal:
+
+```powershell
+php artisan reverb:start
+```
+
+The corresponding `REVERB_*` and `VITE_REVERB_*` values live in `.env`. Update the host, port, scheme, and allowed origins when running the application across different hosts or behind HTTPS.
+
+## Preview dataset
+
+The repository includes a repeatable dataset for local screenshots and demonstrations. Use a separate database so it cannot overwrite normal development data.
+
+```powershell
+# Configure DB_* for the preview database first
+php artisan migrate:fresh --force
+php artisan preview:seed
+```
+
+The preview seeder creates the account documented in [`docs/operations/PREVIEW_DATA_RUNBOOK.md`](docs/operations/PREVIEW_DATA_RUNBOOK.md). Remove the preview records and copied media with:
+
+```powershell
+php artisan preview:purge
+```
+
+## Testing and quality checks
+
+Run the automated test suite with:
+
+```powershell
+php artisan test
+```
+
+Or use the Composer wrapper, which clears configuration before testing:
+
+```powershell
+composer test
+```
+
+Run the production frontend build with:
+
+```powershell
+npm run build
+```
+
+Feature tests are in `tests/Feature`, including authentication, profile, seller, and follow flows. Unit tests are in `tests/Unit`. Tests use Laravel's database refresh support, so configure a disposable test database before running them.
+
+## Useful commands
+
+```powershell
+php artisan optimize:clear       # Clear config, route, view, and application caches
+php artisan migrate              # Apply pending migrations
+php artisan migrate:status       # Inspect migration state
+php artisan route:list            # Inspect registered routes and middleware
+php artisan storage:link          # Expose the public storage directory
+```
+
+If the application appears to use the wrong database, clear cached configuration and inspect the active `DB_*` environment variables in the same terminal session:
+
+```powershell
+php artisan optimize:clear
+php artisan migrate:status
+```
+
+## Database domains
+
+The schema includes users and permissions, categories, products and product images, wishlists, follows, reviews, conversations, messages, attachments, reactions, blocks, notifications, sessions, cache, and queue tables. Conversation access is participant-based: private chat channels only authorize the buyer or seller associated with the conversation.
+
+Migrations are historical and should be applied with `php artisan migrate` rather than manually creating tables. In particular, the `user_follows` table is required by the seller directory and follow actions.
+
+## Security and deployment notes
+
+- Do not use the preview credentials or local secrets outside a disposable local environment.
+- Set `APP_ENV=production`, `APP_DEBUG=false`, a production `APP_URL`, secure mail settings, and HTTPS-aware Reverb settings before deployment.
+- Use a private, access-controlled storage strategy for sensitive uploads in production.
+- Configure a real queue worker and a durable cache/session/queue backend for multi-process deployments.
+- Review the authentication, authorization, storage, queue, and Reverb configuration before exposing the application publicly.
+
+## Additional documentation
+
+- [`docs/architecture/systemArchitecture.md`](docs/architecture/systemArchitecture.md) — current architecture and domain summary
+- [`docs/operations/PREVIEW_DATA_RUNBOOK.md`](docs/operations/PREVIEW_DATA_RUNBOOK.md) — preview database and screenshot workflow
+- [`docs/planning/SPA_IMPLEMENTATION_PLAN.md`](docs/planning/SPA_IMPLEMENTATION_PLAN.md) — frontend implementation notes
 
 ## Contributing
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Keep changes covered by feature or unit tests where practical. When changing routes, database behavior, or frontend contracts, update the related architecture and operational documentation alongside the code.
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+This project is currently distributed under the MIT license declared in `composer.json`.
