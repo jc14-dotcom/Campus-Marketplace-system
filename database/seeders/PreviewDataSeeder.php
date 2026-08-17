@@ -26,11 +26,14 @@ class PreviewDataSeeder extends Seeder
     private const VIEWER_NAME = 'Alex Rivera';
     private const VIEWER_EMAIL = 'alex.rivera@campusmarket.local';
     private const SEED_EMAIL_DOMAIN = '@campusmarket.local';
-    private const PREVIEW_PASSWORD = 'password';
     private const PREVIEW_FILE_ROOT = 'preview';
+
+    private string $previewPassword = '';
 
     public function run(): void
     {
+        $this->previewPassword = env('PREVIEW_PASSWORD') ?: Str::random(24);
+
         $categoryLookup = Category::query()
             ->pluck('id', 'name');
 
@@ -84,7 +87,7 @@ class PreviewDataSeeder extends Seeder
                 $previewConversationCount,
                 $viewerProducts->count(),
             ));
-            $this->command->line('Preview login: '.self::VIEWER_EMAIL.' / '.self::PREVIEW_PASSWORD);
+            $this->command->line('Preview login: '.self::VIEWER_EMAIL.' / '.$this->previewPassword);
         }
     }
 
@@ -153,7 +156,7 @@ class PreviewDataSeeder extends Seeder
             'avatar_path' => $avatarPath,
             'verification_status' => 'verified',
             'email_verified_at' => now(),
-            'password' => Hash::make(self::PREVIEW_PASSWORD),
+            'password' => Hash::make($this->previewPassword),
         ]);
 
         $viewer->assignRole('Student');
@@ -193,7 +196,7 @@ class PreviewDataSeeder extends Seeder
                     'avatar_path' => $avatarPath,
                     'verification_status' => 'verified',
                     'email_verified_at' => now(),
-                    'password' => Hash::make(self::PREVIEW_PASSWORD),
+                    'password' => Hash::make($this->previewPassword),
                 ]);
 
                 $seller->assignRole('Student');

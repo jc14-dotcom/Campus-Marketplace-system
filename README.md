@@ -209,13 +209,12 @@ Migrations are historical and should be applied with `php artisan migrate` rathe
 - Set `APP_ENV=production`, `APP_DEBUG=false`, a production `APP_URL`, secure mail settings, and HTTPS-aware Reverb settings before deployment.
 - Use a private, access-controlled storage strategy for sensitive uploads in production.
 - Configure a real queue worker and a durable cache/session/queue backend for multi-process deployments.
-- Review [`docs/security/SECURITY_AUDIT.md`](docs/security/SECURITY_AUDIT.md) before exposing the application publicly.
+- Review the authentication, authorization, storage, queue, and Reverb configuration before exposing the application publicly.
 
 ## Additional documentation
 
 - [`docs/architecture/systemArchitecture.md`](docs/architecture/systemArchitecture.md) — current architecture and domain summary
 - [`docs/operations/PREVIEW_DATA_RUNBOOK.md`](docs/operations/PREVIEW_DATA_RUNBOOK.md) — preview database and screenshot workflow
-- [`docs/security/SECURITY_AUDIT.md`](docs/security/SECURITY_AUDIT.md) — security findings and remediation priorities
 - [`docs/planning/SPA_IMPLEMENTATION_PLAN.md`](docs/planning/SPA_IMPLEMENTATION_PLAN.md) — frontend implementation notes
 
 ## Contributing
